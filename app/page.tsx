@@ -227,20 +227,20 @@ export default function Home() {
         </li>)}
       </ul>
       <div className="button-row"><Button variant="cream" onClick={() => void copy(`${window.location.origin}/?room=${current.code}`, 'Invite link copied.')}>Copy invite</Button><Button variant="cream" onClick={() => void copy(current.code, 'Room code copied.')}>Copy code</Button></div>
-      {current.phase === 'loading' ? <>
+      {current.phase === 'loading' ? (
         <p role="status">{!room.online || current.seats.some((player) => !player?.connected) ? 'Waiting for players to reconnect…' : 'Loading the level on both devices…'}</p>
-      </> : <>
+      ) : (
         <form className="name-edit" onSubmit={(event) => { event.preventDefault(); if (name.trim()) void act({ type: 'name', name }); }}>
           {nameField('lobby-name')}
           <Button variant="cream" type="submit" disabled={!name.trim() || name.trim() === me?.name}>Save name</Button>
         </form>
-        <div className="button-row">
-          <Button variant={host ? 'cream' : 'amber'} onClick={() => { if (sound) unlockAudio(); void act({ type: 'ready', ready: !me?.ready }); }}>{me?.ready ? 'Unready' : 'Ready'}</Button>
-          {host && <Button variant="amber" disabled={!current.seats.every((player) => player?.connected && player.ready)} onClick={() => { if (sound) unlockAudio(); void act({ type: 'start' }); }}>Start run</Button>}
-        </div>
-      </>}
+      )}
       {room.loadError && <p className="error-message" role="alert">{room.loadError}</p>}
       <div className="button-row">
+        {current.phase === 'lobby' && <>
+          <Button variant={host ? 'cream' : 'amber'} onClick={() => { if (sound) unlockAudio(); void act({ type: 'ready', ready: !me?.ready }); }}>{me?.ready ? 'Unready' : 'Ready'}</Button>
+          {host && <Button variant="amber" disabled={!room.online || !current.seats.every((player) => player?.connected && player.ready)} onClick={() => { if (sound) unlockAudio(); void act({ type: 'start' }); }}>Start run</Button>}
+        </>}
         {room.loadError && <Button variant="amber" disabled={!room.online} onClick={room.retryImage}>Retry loading</Button>}
         <Button variant="cream" onClick={() => void leave()}>Leave room</Button>
       </div>

@@ -77,17 +77,25 @@ export function useRoom(onEvents: (events: GameEvent[]) => void, enabled = true)
     if (!enabled) return;
     const client: GameSocket = io({ autoConnect: false });
     socket.current = client;
+    let connection = 0;
     client.on('connect', () => {
-      setOnline(true);
+      const currentConnection = ++connection;
       const session = remembered();
-      if (!session) return;
+      if (!session) {
+        setOnline(true);
+        return;
+      }
       void request(client, { type: 'resume', code: session.code, token: session.token }).then((response) => {
-        if (socket.current !== client) return;
+        if (socket.current !== client || currentConnection !== connection) return;
         if (response.ok) adopt(response);
         else { dropRoom(); setNotice(response.error); }
+        setOnline(true);
       });
     });
-    client.on('disconnect', () => setOnline(false));
+    client.on('disconnect', () => {
+      connection++;
+      setOnline(false);
+    });
     client.on('room', applyRoom);
     client.on('game', (update) => {
       if (snapshotRef.current?.runId !== update.runId || (game.current && game.current.tick >= update.state.tick)) return;
