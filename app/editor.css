@@ -1,0 +1,61 @@
+.editor-screen {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--ivory);
+  padding-top: var(--safe-top);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.editor-header, .editor-dock { padding: 0.7rem var(--space-page); }
+.editor-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 1rem; border-bottom: 4px solid var(--ink); }
+.editor-header h1 { flex: 1; margin: 0; min-width: min(12rem, 50%); font-size: clamp(2.1rem, 6vw, 4.7rem); text-transform: uppercase; }
+.editor-scroll { display: grid; place-items: center stretch; min-width: 0; max-height: 64vh; overflow: auto; background: var(--ink); }
+.editor-scroll:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+.editor-map { position: relative; min-width: 100%; overflow: hidden; background: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.editor-map--pan { touch-action: pan-x pan-y; }
+.editor-map img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; object-fit: fill; }
+.editor-surface { position: absolute; min-height: 2px; pointer-events: none; }
+.editor-surface--solid { border: 2px solid var(--ivory); box-shadow: 0 0 0 2px var(--ink); background: rgb(246 209 121 / 23%); }
+.editor-surface--oneway { border-top: 3px dashed var(--mint); filter: drop-shadow(0 1px var(--ink)) drop-shadow(0 -1px var(--ink)); }
+.editor-marker { position: absolute; transform: translate(-50%, -100%); z-index: 1; appearance: none; -webkit-appearance: none; min-width: 44px; min-height: 44px; padding: 0 0.35rem; border: 3px solid var(--ink); border-radius: 0; color: var(--ink); font: 900 1rem/1 var(--display); text-transform: uppercase; touch-action: none; }
+.editor-marker--start { background: var(--apricot); }
+.editor-marker--door { background: var(--amber); }
+.editor-marker--checkpoint { background: var(--mint); }
+.editor-cursor { position: absolute; width: 10px; height: 10px; transform: translate(-50%, -50%); border: 2px solid var(--ink); background: var(--amber); pointer-events: none; }
+.editor-dock { display: grid; gap: 0.7rem; border-top: 4px solid var(--ink); padding-bottom: calc(0.7rem + var(--safe-bottom)); }
+.editor-dock .button-row { gap: 0.35rem; }
+.editor-dock .button-row .ui-button { min-height: 44px; padding-inline: 0.55rem; font-size: 1.05rem; }
+.editor-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(7rem, 0.6fr); gap: 0.6rem; }
+.editor-fields select { padding-right: 1.5rem; }
+.editor-actions { justify-content: flex-end; }
+.editor-room-error { margin: 0.4rem var(--space-page); }
+.result-course { margin: 0; font: 700 clamp(1.1rem, 2.4vw, 1.6rem)/1.1 var(--display); }
+.seat-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.seat-row span { flex: none; }
+.join-actions .ui-button { flex: 1; }
+.name-edit { display: flex; align-items: flex-end; gap: 0.5rem; }
+.name-edit .form-field { flex: 1; }
+.name-edit .ui-button { min-height: 44px; white-space: nowrap; }
+.app-status { margin: 0; overflow-wrap: anywhere; }
+.gallery-name { width: min(100%, 24rem); margin: 0 0 1rem; }
+.course-photo { aspect-ratio: 16 / 9; overflow: hidden; background: var(--amber); }
+.course-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.course-card[data-featured='true'] { border-color: var(--ink); background: var(--amber); }
+.course-card p { margin: 0; }
+.game-menu-actions { display: grid; gap: 0.5rem; }
+.move-chevron { display: block; width: 0.65em; height: 0.65em; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; }
+.move-chevron--left { transform: rotate(135deg); }
+.move-chevron--right { transform: rotate(-45deg); }
+.game-controls .game-help { width: clamp(4.8rem, 15vw, 7rem); white-space: normal; }
+.game-controls .game-jump { min-width: 64px; }
+
+@media (max-width: 600px) {
+  .editor-scroll { max-height: 48vh; }
+  .editor-header .button-row { width: 100%; }
+  .editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .editor-fields .form-field:first-child { grid-column: 1 / -1; }
+  .editor-actions { justify-content: flex-start; }
+}

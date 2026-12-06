@@ -1,0 +1,12 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+.env*
+!.env.example
+.frame-leap-data/
+.codex-attachments/
+playwright-report/
+test-results/
+.DS_Store
