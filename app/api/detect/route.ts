@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { parseVisionObjects, type VisionObject } from '../../../lib/object-data';
 import { parseVisionLedges, type VisionLedge } from '../../../lib/vision';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 55;
 
 const MODEL = 'gpt-5-mini';
 const MAX_BODY_CHARS = 700_000;
@@ -13,7 +14,7 @@ const WINDOW_MS = 60_000;
 const PER_CLIENT = 4;
 const GLOBAL = 24;
 const MAX_ACTIVE = 3;
-const TIMEOUT_MS = 20_000;
+const TIMEOUT_MS = 45_000;
 
 const attempts = new Map<string, number[]>();
 let globalAttempts: number[] = [];
@@ -81,13 +82,50 @@ function schema() {
           additionalProperties: false,
         },
       },
+      objects: {
+        type: 'array',
+        maxItems: 16,
+        items: {
+          type: 'object',
+          properties: {
+            label: { type: 'string' },
+            depth: { type: 'string', enum: ['foreground', 'midground', 'background'] },
+            material: { type: 'string', enum: ['wood', 'paper', 'ceramic'] },
+            confidence: { type: 'number' },
+            contours: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 3,
+              items: {
+                type: 'array',
+                minItems: 12,
+                maxItems: 32,
+                items: { type: 'number' },
+              },
+            },
+            support: {
+              type: 'object',
+              properties: {
+                usable: { type: 'boolean' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                width: { type: 'number' },
+              },
+              required: ['usable', 'x', 'y', 'width'],
+              additionalProperties: false,
+            },
+          },
+          required: ['label', 'depth', 'material', 'confidence', 'contours', 'support'],
+          additionalProperties: false,
+        },
+      },
     },
-    required: ['ledges'],
+    required: ['ledges', 'objects'],
     additionalProperties: false,
   };
 }
 
-async function requestLedges(dataUrl: string, signal: AbortSignal): Promise<VisionLedge[]> {
+async function requestScene(dataUrl: string, signal: AbortSignal): Promise<{ ledges: VisionLedge[]; objects: VisionObject[] }> {
   const base = (process.env.MANUS_API_URL || process.env.BUILT_IN_FORGE_API_URL || '').replace(/\/$/, '');
   const key = process.env.MANUS_API_KEY || process.env.BUILT_IN_FORGE_API_KEY;
   if (!base || !key) throw new Error('Vision service is not configured.');
@@ -101,22 +139,28 @@ async function requestLedges(dataUrl: string, signal: AbortSignal): Promise<Visi
       messages: [
         {
           role: 'system',
-          content: 'You detect safe horizontal landing surfaces for a photo-based platform game. Return only the requested JSON.',
+          content: 'You analyze an exact playable photo crop for a photo-based 2.5D platform game. Return only the requested JSON. Be literal about what is visibly present; never invent objects, silhouettes or surfaces.',
         },
         {
           role: 'user',
           content: [
             {
               type: 'text',
-              text: 'This is the exact playable photo crop. Identify 2 to 6 prominent, wide horizontal ledges or countertop edges a small character could stand on. Use normalized coordinates from 0 to 1: x is the left edge, y is the top edge, width is the horizontal span. Prefer obvious flat surfaces. Material is wood, paper, or ceramic. Confidence is 0 to 1. Do not invent surfaces that are not visible.',
+              text: [
+                'This is the exact playable photo crop. Identify a broad inventory of distinct, confidently recognizable physical objects, including repeated instances as separate entries. Use general object labels, not a fixed vocabulary or café-specific assumptions. Return 8 to 16 objects when that many are visible, and fewer only when the photo genuinely has fewer.',
+                'For every object, return a compact outline from its actual visible silhouette: 1 to 3 contours, each a flat array [x1,y1,x2,y2,...] of 6 to 16 normalized points from 0 to 1. Follow the visible boundary, including curves, handles, legs, foliage and occlusion edges. A four-corner bounding box is not an acceptable contour; use at least six points even for a boxy object. Do not return outlines around empty space, degenerate outlines, or points outside the image. Separate disconnected visible parts into separate contours.',
+                'depth is foreground when the object visually sits in front of a character, midground when it sits beside the playable plane, and background for scenery. Do not turn every object into a barrier. Set support.usable=true only when the object has a wide, flat, visibly usable top edge a small character could stand on; otherwise set usable=false and x=0,y=0,width=0. Background/scenery objects never need support.',
+                'Material is wood, paper, or ceramic and selects an existing landing sound. Confidence is 0 to 1.',
+                'Also identify 2 to 6 prominent, wide horizontal ledges a small character could stand on. Use normalized coordinates: x is the left edge, y is the top edge, width is the horizontal span. Material and confidence have the same meaning. Do not invent surfaces that are not visible.',
+              ].join(' '),
             },
-            { type: 'image_url', image_url: { url: dataUrl, detail: 'low' } },
+            { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
           ],
         },
       ],
       reasoning: { effort: 'low' },
-      max_completion_tokens: 1100,
-      response_format: { type: 'json_schema', json_schema: { name: 'photo_ledges', strict: true, schema: schema() } },
+      max_completion_tokens: 4600,
+      response_format: { type: 'json_schema', json_schema: { name: 'photo_scene', strict: true, schema: schema() } },
     }),
   });
 
@@ -127,11 +171,14 @@ async function requestLedges(dataUrl: string, signal: AbortSignal): Promise<Visi
   const payload = data as { error?: { message?: string }; choices?: { message?: { content?: string } }[] };
   if (payload.error) throw new Error('Vision service returned an error.');
   const content = payload.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) throw new Error('Vision returned no ledges.');
+  if (typeof content !== 'string' || !content.trim()) throw new Error('Vision returned no scene.');
   let parsed: unknown;
   try { parsed = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, '')); }
   catch { throw new Error('Vision returned invalid JSON.'); }
-  return parseVisionLedges(parsed);
+  return {
+    ledges: parseVisionLedges(parsed),
+    objects: parseVisionObjects(parsed),
+  };
 }
 
 export async function POST(request: Request) {
@@ -154,8 +201,8 @@ export async function POST(request: Request) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const ledges = await requestLedges(image.dataUrl, controller.signal);
-    return NextResponse.json({ ledges, model: MODEL }, { headers: { 'Cache-Control': 'no-store' } });
+    const scene = await requestScene(image.dataUrl, controller.signal);
+    return NextResponse.json({ ...scene, model: MODEL }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (controller.signal.aborted) return fail(504, 'Photo detection timed out. Local ledges are still available.');
     const message = error instanceof Error ? error.message : 'Photo detection failed.';

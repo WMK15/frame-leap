@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Level } from './game';
+import { mergeObjectSupports, parseStoredObjects } from './object-data';
 import type { CourseCard } from './protocol';
 
 const DIRECTORY = process.env.FRAME_LEAP_DATA_DIR || join(process.cwd(), '.frame-leap-data');
@@ -118,7 +119,13 @@ export async function loadCatalogCourse(id: string): Promise<{ level: Level; pho
   if (!course) return null;
   try {
     const bytes = await readFile(join(DIRECTORY, `${id}.image`));
-    return { level: course.level, photo: { type: course.imageType, bytes } };
+    const objects = parseStoredObjects(course.level.objects, course.level.width, course.level.height);
+    const level: Level = {
+      ...course.level,
+      platforms: mergeObjectSupports(course.level.platforms, objects),
+      objects: objects.length ? objects : undefined,
+    };
+    return { level, photo: { type: course.imageType, bytes } };
   } catch (error) {
     if (isMissing(error)) return null;
     throw error;

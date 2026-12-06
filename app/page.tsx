@@ -6,14 +6,14 @@ import { GameRun } from '../components/game-run';
 import { PhotoEditor } from '../components/photo-editor';
 import { playGameEvents, unlockAudio } from '../lib/audio';
 import type { GameEvent, GameState, Level } from '../lib/game';
-import { COUNTERWEIGHT_LEVEL, PLAY_LEVELS, SAMPLE_LEVELS } from '../lib/levels';
+import { PLAY_LEVELS, SAMPLE_LEVELS } from '../lib/levels';
 import { roomPhoto } from '../lib/photo';
 import type { Command, CommandResult, CourseCard } from '../lib/protocol';
 import { useRoom } from '../lib/use-room';
 import './editor.css';
 
 type Screen = 'title' | 'join' | 'editor' | 'gallery';
-type LocalRun = { courses: Level[]; index: number; attempt: number; cleared: boolean; kind: 'starter' | 'bonus' | 'custom' | 'practice' };
+type LocalRun = { levels: Level[]; index: number; attempt: number; cleared: boolean; kind: 'starter' | 'custom' | 'practice' };
 const NAME_KEY = 'frame-leap-player-name';
 const ONLINE_ROOMS = process.env.NEXT_PUBLIC_FRAME_LEAP_MODE === 'online';
 
@@ -104,7 +104,7 @@ export default function Home() {
       const level = kind === 'custom' ? await roomPhoto(draft) : undefined;
       await act({ type: 'create', name: name.trim() || 'Host', level, courseId });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not prepare the course.');
+      setError(failure instanceof Error ? failure.message : 'Could not prepare the level.');
     } finally { setBusy(false); }
   }
 
@@ -138,8 +138,8 @@ export default function Home() {
 
   function playLocal(kind: LocalRun['kind']) {
     if (sound) unlockAudio();
-    const courses = kind === 'starter' ? PLAY_LEVELS : kind === 'bonus' ? [COUNTERWEIGHT_LEVEL] : [draft];
-    setLocalRun({ kind, courses, index: 0, attempt: 0, cleared: false });
+    const levels = kind === 'starter' ? PLAY_LEVELS : [draft];
+    setLocalRun({ kind, levels, index: 0, attempt: 0, cleared: false });
   }
 
   const notice = error || room.notice;
@@ -148,21 +148,21 @@ export default function Home() {
   const shell = (content: ReactNode) => <div className="frame-app"><div className="frame-shell">{content}</div></div>;
 
   if (localRun) {
-    const { courses, index, attempt, cleared, kind } = localRun;
-    const level = courses[index];
+    const { levels, index, attempt, cleared, kind } = localRun;
+    const level = levels[index];
     const starter = kind === 'starter';
-    const showNext = index + 1 < courses.length;
+    const showNext = index + 1 < levels.length;
     const setComplete = starter && !showNext;
-    const leaveLabel = starter || kind === 'bonus' ? 'Back to title' : 'Back to editor';
+    const leaveLabel = starter ? 'Back to title' : 'Back to editor';
     const leaveLocal = () => setLocalRun(null);
     const playAt = (next: number) => setLocalRun({ ...localRun, index: next, cleared: false, attempt: attempt + 1 });
 
     if (cleared) return shell(<Panel image={level.image}>
-      <h1 className="room-title">{setComplete ? 'Set complete' : kind === 'practice' ? 'Both made it' : 'Course clear'}</h1>
-      <p className="result-course">{level.title}{starter ? ` · ${index + 1}/${courses.length}` : ''}</p>
+      <h1 className="room-title">{setComplete ? 'Set complete' : kind === 'practice' ? 'Both made it' : 'Level clear'}</h1>
+      <p className="result-course">{level.title}{starter ? ` · ${index + 1}/${levels.length}` : ''}</p>
       <div className="button-row">
         <Button variant="cream" onClick={leaveLocal}>{leaveLabel}</Button>
-        <Button variant="amber" onClick={() => playAt(showNext ? index + 1 : 0)}>{showNext ? 'Next course' : setComplete ? 'Replay set' : 'Replay course'}</Button>
+        <Button variant="amber" onClick={() => playAt(showNext ? index + 1 : 0)}>{showNext ? 'Next level' : setComplete ? 'Replay set' : 'Replay level'}</Button>
       </div>
     </Panel>);
     return <GameRun key={attempt} level={level} state={localFrame} seat={0} practice solo={kind !== 'practice'} leaveLabel={leaveLabel}
@@ -186,24 +186,24 @@ export default function Home() {
         <h1 className="room-title">{setComplete ? 'Set complete' : 'Both made it'}</h1>
         <p className="result-course">{current.level.title}{current.total > 1 ? ` · ${current.index + 1}/${current.total}` : ''}</p>
         {host ? <div className="button-row">
-          {next && <Button variant="amber" onClick={() => void act({ type: 'next', runId: current.runId })}>Next course</Button>}
-          <Button variant={next ? 'cream' : 'amber'} onClick={() => void act({ type: 'replay', runId: current.runId, fromStart: setComplete })}>{setComplete ? 'Replay set' : 'Replay course'}</Button>
-          {current.canPublish && <Button variant="cream" onClick={() => setPublishOpen(true)}>Publish course</Button>}
+          {next && <Button variant="amber" onClick={() => void act({ type: 'next', runId: current.runId })}>Next level</Button>}
+          <Button variant={next ? 'cream' : 'amber'} onClick={() => void act({ type: 'replay', runId: current.runId, fromStart: setComplete })}>{setComplete ? 'Replay set' : 'Replay level'}</Button>
+          {current.canPublish && <Button variant="cream" onClick={() => setPublishOpen(true)}>Publish level</Button>}
         </div> : <p>Waiting for {names[current.host]}.</p>}
-        {published && <Button variant="cream" onClick={() => void copy(`${window.location.origin}/?course=${encodeURIComponent(published.id)}`, 'Course link copied.')}>Copy course link</Button>}
+        {published && <Button variant="cream" onClick={() => void copy(`${window.location.origin}/?course=${encodeURIComponent(published.id)}`, 'Level link copied.')}>Copy level link</Button>}
         {host && current.canUnpublish && <Button variant="cream" onClick={() => {
           void act({ type: 'unpublish', runId: current.runId }).then((response) => {
-            if (response.ok) { setPublished(null); setStatus('Course removed from the gallery.'); }
+            if (response.ok) { setPublished(null); setStatus('Level removed from the gallery.'); }
           });
-        }}>Unpublish course</Button>}
+        }}>Unpublish level</Button>}
         <Button variant="cream" onClick={() => void leave()}>Leave room</Button>
         {feedback}
-        <Dialog open={publishOpen} onOpenChange={setPublishOpen} title="Publish course">
-          <p>Publish this photo and the approved course to the gallery?</p>
+        <Dialog open={publishOpen} onOpenChange={setPublishOpen} title="Publish level">
+          <p>Publish this photo and the approved level to the gallery?</p>
           <div className="button-row"><Button variant="cream" onClick={() => setPublishOpen(false)}>Back</Button><Button variant="amber" onClick={() => {
             setPublishOpen(false);
             void act({ type: 'publish', runId: current.runId }).then((response) => {
-              if (response.ok && response.course) { setPublished(response.course); setStatus('Course published.'); }
+              if (response.ok && response.course) { setPublished(response.course); setStatus('Level published.'); }
             });
           }}>Publish</Button></div>
         </Dialog>
@@ -220,7 +220,7 @@ export default function Home() {
         </li>)}
       </ul>
       <div className="button-row"><Button variant="cream" onClick={() => void copy(`${window.location.origin}/?room=${current.code}`, 'Invite link copied.')}>Copy invite</Button><Button variant="cream" onClick={() => void copy(current.code, 'Room code copied.')}>Copy code</Button></div>
-      {current.phase === 'loading' ? <><p role="status">Loading the course on both phones…</p>{notice && <Button variant="cream" onClick={room.retryImage}>Reload photo</Button>}</> : <>
+      {current.phase === 'loading' ? <><p role="status">Loading the level on both phones…</p>{notice && <Button variant="cream" onClick={room.retryImage}>Reload photo</Button>}</> : <>
         <form className="name-edit" onSubmit={(event) => { event.preventDefault(); if (name.trim()) void act({ type: 'name', name }); }}>
           {nameField('lobby-name')}
           <Button variant="cream" type="submit" disabled={!name.trim() || name.trim() === me?.name}>Save name</Button>
@@ -244,7 +244,7 @@ export default function Home() {
 
   if (screen === 'gallery') return shell(<main className="gallery-screen">
     <Button variant="cream" onClick={() => go('join')}>Back</Button>
-    <h1>Courses</h1>
+    <h1>Levels</h1>
     <div className="gallery-name">{nameField('gallery-name')}</div>
     <div className="course-list">
       <article className="course-card"><Scene src="/cafe.jpg" className="course-photo" /><h2>Starter set</h2><Button variant="amber" disabled={busy} onClick={() => void create('starter')}>Open room</Button></article>
@@ -253,7 +253,7 @@ export default function Home() {
         <Button variant="amber" disabled={busy} onClick={() => void create('gallery', card.id)}>Open room</Button>
       </article>)}
     </div>
-    {chosenCourse && room.online && cards.length > 0 && !cards.some((card) => card.id === chosenCourse) && <p className="error-message">This course is unavailable. Pick another course.</p>}
+    {chosenCourse && room.online && cards.length > 0 && !cards.some((card) => card.id === chosenCourse) && <p className="error-message">This level is unavailable. Pick another level.</p>}
     {feedback}
   </main>);
 
@@ -265,7 +265,7 @@ export default function Home() {
         value={code} minLength={4} maxLength={8} autoComplete="off" placeholder="Enter code" onChange={(event) => setCode(event.target.value.replace(/[^a-z0-9]/gi, '').toUpperCase())} required /></div>
       <div className="button-row join-actions"><Button variant="cream" onClick={() => go('title')}>Back</Button><Button variant="amber" type="submit" disabled={busy || code.length < 4}>{busy ? 'Joining…' : 'Join'}</Button></div>
     </form>
-    <Button variant="cream" onClick={() => go('gallery')}>Browse courses</Button>
+    <Button variant="cream" onClick={() => go('gallery')}>Browse levels</Button>
     {feedback}
   </Panel>);
 
@@ -274,11 +274,11 @@ export default function Home() {
       <h1 className="wordmark" aria-label="Frame Leap"><span>Frame</span><span>Leap</span></h1>
       <div className="title-actions">
         <Button variant="amber" onClick={() => playLocal('starter')}>Play solo</Button>
-        <Button variant="cream" onClick={() => go('editor')}>Make a course</Button>
-        <Button variant="outline" onClick={() => playLocal('bonus')}>Play Counterweight</Button>
+        <Button variant="cream" onClick={() => go('editor')}>Make a level</Button>
+        {ONLINE_ROOMS && <Button variant="outline" onClick={() => go('join')}>Join game</Button>}
       </div>
-      <p className="title-note"><strong>Four photo courses.</strong> Play solo starts with the three café stages and ends on the Manus-authored Counterweight course.</p>
-      <p className="title-credit">Counterweight course by Manus · Sound by Mirelo AI · Generated café scenery · Barlow Condensed (OFL)</p>
+      <p className="title-note"><strong>Four photo levels.</strong> Play solo starts with the three café stages and ends on the Manus-authored High Shelf level.</p>
+      <p className="title-credit">High Shelf level by Manus · Sound by Mirelo AI · Generated café scenery · Barlow Condensed (OFL)</p>
       {feedback}
     </section>
     <Scene src="/cafe.jpg" />

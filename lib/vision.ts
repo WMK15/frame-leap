@@ -1,4 +1,5 @@
 import type { Level, Material, Platform } from './game';
+import { parseVisionObjects, type VisionObject } from './object-data';
 import { makePlatform } from './photo';
 
 export type VisionLedge = {
@@ -7,6 +8,11 @@ export type VisionLedge = {
   width: number;
   material: Material;
   confidence: number;
+};
+
+export type VisionScene = {
+  ledges: VisionLedge[];
+  objects: VisionObject[];
 };
 
 const MATERIALS = new Set<Material>(['wood', 'paper', 'ceramic']);
@@ -80,6 +86,11 @@ export function normalizeVisionLedges(raw: unknown, level: Pick<Level, 'width' |
 }
 
 export async function detectPhotoLedges(image: string, signal: AbortSignal): Promise<VisionLedge[]> {
+  const scene = await detectPhotoScene(image, signal);
+  return scene.ledges;
+}
+
+export async function detectPhotoScene(image: string, signal: AbortSignal): Promise<VisionScene> {
   const response = await fetch('/api/detect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -90,5 +101,9 @@ export async function detectPhotoLedges(image: string, signal: AbortSignal): Pro
     const message = await response.json().catch(() => null) as { error?: string } | null;
     throw new Error(message?.error || 'Photo detection is unavailable.');
   }
-  return parseVisionLedges(await response.json());
+  const payload = await response.json() as unknown;
+  return {
+    ledges: parseVisionLedges(payload),
+    objects: parseVisionObjects(payload),
+  };
 }

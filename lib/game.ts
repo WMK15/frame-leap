@@ -8,6 +8,25 @@ export type Platform = Zone & {
   material: Material;
 };
 
+export type PhotoPoint = { x: number; y: number };
+export type PhotoDepth = 'foreground' | 'midground' | 'background';
+
+/**
+ * A model-detected photo object. Contours stay normalized so the same object
+ * data can be used by the editor, the canvas renderer and persisted rooms.
+ * A support, when present, is in world coordinates and is also represented by
+ * an editable one-way platform.
+ */
+export type PhotoObject = {
+  id: string;
+  label: string;
+  contours: PhotoPoint[][];
+  depth: PhotoDepth;
+  material: Material;
+  support: Zone | null;
+  confidence: number;
+};
+
 export type Level = {
   id: string;
   title: string;
@@ -18,6 +37,7 @@ export type Level = {
   start: { x: number; y: number };
   checkpoint: Zone | null;
   exit: Zone;
+  objects?: PhotoObject[];
 };
 
 export type Input = {

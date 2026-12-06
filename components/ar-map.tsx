@@ -37,7 +37,7 @@ export function ArMap({ level }: { level: Level }) {
           <iframe
             ref={frameRef}
             src="/ar/map.html"
-            title="MindAR course map"
+            title="MindAR level map"
             allow="camera 'self'"
             onLoad={sendLevel}
             style={{ display: 'block', width: '100%', height: 'min(50vh, 24rem)', minHeight: 220, border: '3px solid #21231d' }}

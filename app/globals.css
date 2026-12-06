@@ -238,6 +238,10 @@ img.scene-photo, img.room-scene, .scene-photo > img, .room-scene > img,
   /* The hosted Manus badge sits in the bottom-right corner. Keep every
      touch target above a 64 px strip so the badge cannot intercept it. */
   --badge-clearance: 64px;
+  /* On phones, move the thumb clusters out of the bottom edge and into the
+     lower-middle grip area. The lift is viewport-responsive and always adds
+     to, rather than replaces, the badge clearance above. */
+  --control-lift: 0px;
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -260,7 +264,7 @@ img.scene-photo, img.room-scene, .scene-photo > img, .room-scene > img,
   justify-content: space-between;
   gap: 0.4rem;
   right: calc(var(--safe-right) + var(--hud-inset));
-  bottom: calc(var(--safe-bottom) + var(--hud-inset) + var(--badge-clearance));
+  bottom: calc(var(--safe-bottom) + var(--hud-inset) + var(--badge-clearance) + var(--control-lift));
   left: calc(var(--safe-left) + var(--hud-inset));
   pointer-events: none;
 }
@@ -337,6 +341,7 @@ img.scene-photo, img.room-scene, .scene-photo > img, .room-scene > img,
 .ui-dialog-panel h2 { font-size: clamp(2rem, 6vw, 3.2rem); text-transform: uppercase; }
 
 @media (max-width: 700px) and (orientation: portrait) {
+  .game-screen { --control-lift: clamp(40px, 7svh, 70px); }
   .title-screen, .room-screen { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(10rem, 1fr) auto; }
   .scene-photo, .room-scene { grid-row: 1; border: 0; border-bottom: 4px solid var(--ink); }
   .title-panel, .room-panel {
@@ -358,6 +363,6 @@ img.scene-photo, img.room-scene, .scene-photo > img, .room-scene > img,
   .title-actions { margin-top: 1rem; }
   .title-actions .ui-button { min-height: 45px; }
   .room-title { font-size: clamp(2.85rem, 9vh, 4.6rem); }
-  .game-screen { --hud-inset: clamp(0.45rem, 1.75vw, 0.8rem); }
+  .game-screen { --hud-inset: clamp(0.45rem, 1.75vw, 0.8rem); --control-lift: clamp(16px, 4svh, 32px); }
   .game-controls button { height: clamp(48px, 13vh, 62px); }
 }

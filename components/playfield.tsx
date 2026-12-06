@@ -2,6 +2,8 @@
 
 import { type RefObject, useEffect, useRef } from 'react';
 import { type GameState, type Level, type Material, type Platform, type Player, type Seat, type Zone, PLAYER_HEIGHT, PLAYER_WIDTH } from '../lib/game';
+import { buildPhotoCutouts, type PhotoCutout } from '../lib/cutouts';
+import { objectBounds } from '../lib/object-data';
 
 type PlayfieldProps = {
   level: Level;
@@ -199,13 +201,41 @@ export function Playfield({ level, state, seat, names, solo = false }: Playfield
     let needsDraw = true;
     let cssWidth = 0;
     let cssHeight = 0;
+    let cutouts: PhotoCutout[] = [];
     const partner = seat === 0 ? 1 : 0;
     const playerNames = [firstName, secondName];
     const barlow = getComputedStyle(canvas).getPropertyValue('--font-barlow').trim();
     const font = barlow ? `${barlow}, sans-serif` : 'sans-serif';
     const image = new Image();
-    image.onload = () => { needsDraw = true; };
+    image.onload = () => {
+      const built = buildPhotoCutouts(level, image);
+      cutouts = built.cutouts;
+      if (canvas) {
+        canvas.dataset.photoObjects = String(level.objects?.length ?? 0);
+        canvas.dataset.photoCutouts = String(cutouts.length);
+        canvas.dataset.cutoutAlpha = built.alphaCoverage.toFixed(3);
+        const supports = level.platforms.filter((platform) => platform.id.startsWith('object-support-'));
+        canvas.dataset.objectSupports = String(supports.length);
+        canvas.dataset.objectSupportList = JSON.stringify(supports.map(({ x, y, width }) => ({ x, y, width })));
+        canvas.dataset.foregroundObjects = JSON.stringify((level.objects ?? [])
+          .filter((object) => object.depth === 'foreground')
+          .map((object) => ({ label: object.label, bounds: objectBounds(object) }))
+          .filter((object) => object.bounds));
+      }
+      needsDraw = true;
+    };
     image.src = level.image;
+
+    function drawCutouts(context: CanvasRenderingContext2D, cameraX: number, cameraY: number, width: number, height: number, depth: PhotoCutout['object']['depth']) {
+      const visible = cutouts
+        .filter((cutout) => cutout.object.depth === depth)
+        .filter((cutout) => cutout.bounds.x < cameraX + width && cutout.bounds.x + cutout.bounds.width > cameraX
+          && cutout.bounds.y < cameraY + height && cutout.bounds.y + cutout.bounds.height > cameraY)
+        .sort((a, b) => (a.bounds.y + a.bounds.height) - (b.bounds.y + b.bounds.height));
+      for (const cutout of visible) {
+        context.drawImage(cutout.canvas, cutout.bounds.x, cutout.bounds.y, cutout.bounds.width, cutout.bounds.height);
+      }
+    }
 
     function resize() {
       if (!canvas) return;
@@ -241,6 +271,17 @@ export function Playfield({ level, state, seat, names, solo = false }: Playfield
       cameraY = distanceY < 0.15 || distanceY > height * 0.7 ? targetY : prevY + (targetY - prevY) * settle;
       cameraX = clamp(cameraX, 0, level.width - width);
       cameraY = clamp(cameraY, 0, level.height - height);
+      if (current) {
+        const ownPlayer = current.players[seat];
+        canvas.dataset.playerX = ownPlayer.x.toFixed(1);
+        canvas.dataset.playerY = ownPlayer.y.toFixed(1);
+        canvas.dataset.playerGrounded = ownPlayer.grounded ? '1' : '0';
+        canvas.dataset.playerGround = ownPlayer.groundId ?? '';
+      }
+      canvas.dataset.cameraX = cameraX.toFixed(1);
+      canvas.dataset.cameraY = cameraY.toFixed(1);
+      canvas.dataset.viewWidth = width.toFixed(1);
+      canvas.dataset.viewHeight = height.toFixed(1);
       const tick = current?.tick ?? -1;
       if (!needsDraw && tick === lastTick && prevX === cameraX && prevY === cameraY) return;
       lastTick = tick;
@@ -256,6 +297,7 @@ export function Playfield({ level, state, seat, names, solo = false }: Playfield
       }
       context.save();
       context.translate(-cameraX, -cameraY);
+      drawCutouts(context, cameraX, cameraY, width, height, 'midground');
       for (const platform of level.platforms) {
         if (platform.x < cameraX + width && platform.x + platform.width > cameraX) drawPlatform(context, platform);
       }
@@ -270,6 +312,7 @@ export function Playfield({ level, state, seat, names, solo = false }: Playfield
       if (current) {
         drawReceipt(context, current.players[seat], seat, playerNames[seat], font, !solo);
       }
+      drawCutouts(context, cameraX, cameraY, width, height, 'foreground');
       context.restore();
       if (current && !solo) {
         const other = current.players[partner];
@@ -291,5 +334,5 @@ export function Playfield({ level, state, seat, names, solo = false }: Playfield
     };
   }, [level, seat, state, firstName, secondName, solo]);
 
-  return <canvas ref={canvasRef} className="playfield-canvas" role="img" aria-label={`${level.title} platform course`} />;
+  return <canvas ref={canvasRef} className="playfield-canvas" role="img" aria-label={`${level.title} platform level`} />;
 }

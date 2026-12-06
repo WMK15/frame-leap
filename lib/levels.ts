@@ -52,14 +52,14 @@ export const SAMPLE_LEVELS: Level[] = [
 ];
 
 /**
- * The original Counterweight bonus course, rebuilt for this engine.
- * The counter is 110 px below the high ledge: a normal jump (85 px) cannot
- * reach it, but the solo boost (156 px) can. Land on the ledge, walk into
- * the door zone, and hold it for the finish.
+ * High Shelf, the fourth level, adapted from the original Counterweight
+ * playtest for this engine. The counter is 110 px below the high ledge: a
+ * normal jump (85 px) cannot reach it, but the solo boost (156 px) can. Land
+ * on the ledge, walk into the door zone, and hold it for the finish.
  */
-export const COUNTERWEIGHT_LEVEL: Level = {
-  id: 'counterweight',
-  title: 'Counterweight',
+export const HIGH_SHELF_LEVEL: Level = {
+  id: 'high-shelf',
+  title: 'High Shelf',
   image: '/counterweight-cafe.webp',
   width: 960,
   height: 540,
@@ -72,4 +72,4 @@ export const COUNTERWEIGHT_LEVEL: Level = {
   exit: { x: 760, y: 301, width: 100, height: 49 },
 };
 
-export const PLAY_LEVELS: Level[] = [...SAMPLE_LEVELS, COUNTERWEIGHT_LEVEL];
+export const PLAY_LEVELS: Level[] = [...SAMPLE_LEVELS, HIGH_SHELF_LEVEL];

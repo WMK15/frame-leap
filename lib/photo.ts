@@ -91,41 +91,49 @@ export function doorway(x: number, y: number): Level['exit'] {
   return { x: x - width / 2, y: y - height, width, height };
 }
 
+function buildPhotoLevel(image: HTMLImageElement, title: string): Level {
+  const scale = Math.min(540 / image.naturalHeight, 2500 / image.naturalWidth, 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  if (canvas.width < 240 || canvas.height < 200) throw new Error('Choose a wider photo with room for a route.');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('This browser could not prepare the photo.');
+  ctx.fillStyle = '#fff1d4';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { width, height } = canvas;
+  const floorY = Math.round(height * 0.88);
+  const floor = makePlatform(0, floorY, width, height - floorY, 'solid', 'wood');
+  const suggestions = suggestPlatforms(canvas).filter((platform) => platform.y < floorY - 8);
+  const raw = canvas.toDataURL('image/jpeg', 0.82);
+  const largest = [...suggestions].sort((a, b) => (b.x + b.width) - (a.x + a.width));
+  const platforms = [floor, ...suggestions];
+  const interesting = largest.find((platform) => platform.width >= 78);
+  const finish = interesting
+    ? placeOnSurface({ platforms, width, height }, interesting.x + interesting.width / 2, interesting.y, 45, 78)
+    : null;
+  return {
+    id: surfaceId(), title,
+    image: raw.length < 830_000 ? raw : canvas.toDataURL('image/jpeg', 0.65), width, height, platforms,
+    start: { x: Math.round(width * 0.15), y: floorY }, checkpoint: null,
+    exit: finish ? doorway(finish.x, finish.y) : doorway(Math.round(width * 0.8), floorY),
+  };
+}
+
 export async function levelFromPhoto(file: File): Promise<Level> {
   if (file.size > 30 * 1024 * 1024) throw new Error('Choose a photo under 30 MB.');
   const url = URL.createObjectURL(file);
   try {
-    const image = await loadImage(url);
-    const scale = Math.min(540 / image.naturalHeight, 2500 / image.naturalWidth, 1);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    if (canvas.width < 240 || canvas.height < 200) throw new Error('Choose a wider photo with room for a route.');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('This browser could not prepare the photo.');
-    ctx.fillStyle = '#fff1d4';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const { width, height } = canvas;
-    const floorY = Math.round(height * 0.88);
-    const floor = makePlatform(0, floorY, width, height - floorY, 'solid', 'wood');
-    const suggestions = suggestPlatforms(canvas).filter((platform) => platform.y < floorY - 8);
-    const raw = canvas.toDataURL('image/jpeg', 0.82);
-    const largest = [...suggestions].sort((a, b) => (b.x + b.width) - (a.x + a.width));
-    const platforms = [floor, ...suggestions];
-    const interesting = largest.find((platform) => platform.width >= 78);
-    const finish = interesting
-      ? placeOnSurface({ platforms, width, height }, interesting.x + interesting.width / 2, interesting.y, 45, 78)
-      : null;
-    return {
-      id: surfaceId(), title: 'My photo course',
-      image: raw.length < 830_000 ? raw : canvas.toDataURL('image/jpeg', 0.65), width, height, platforms,
-      start: { x: Math.round(width * 0.15), y: floorY }, checkpoint: null,
-      exit: finish ? doorway(finish.x, finish.y) : doorway(Math.round(width * 0.8), floorY),
-    };
+    return buildPhotoLevel(await loadImage(url), 'My photo level');
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Turn the accepted stitched panorama into the exact playable level image. */
+export async function levelFromPanorama(dataUrl: string): Promise<Level> {
+  return buildPhotoLevel(await loadImage(dataUrl), 'My panorama level');
 }
 
 /**
@@ -158,7 +166,7 @@ export async function roomPhoto(level: Level): Promise<Level> {
 }
 
 export function validateLevel(level: Level): string | null {
-  if (!level.title.trim()) return 'Give the course a title.';
+  if (!level.title.trim()) return 'Give the level a title.';
   if (!level.platforms.length) return 'Add a landing before testing.';
   const start = placeOnSurface(level, level.start.x, level.start.y, 2);
   const exit = placeOnSurface(level, level.exit.x + level.exit.width / 2, level.exit.y + level.exit.height, 2, level.exit.width);

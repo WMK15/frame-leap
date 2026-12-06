@@ -6,6 +6,7 @@ import type { Photo } from './catalog';
 import { createGame, EMPTY_INPUT, stepGame } from './game';
 import type { GameEvent, GameState, Input, Level, Platform, Seat, Zone } from './game';
 import { SAMPLE_LEVELS } from './levels';
+import { mergeObjectSupports, parseStoredObjects } from './object-data';
 import type {
   ClientToServerEvents, CommandResult, CourseCard, RoomSnapshot, ServerToClientEvents,
 } from './protocol';
@@ -70,20 +71,20 @@ function numberBetween(value: unknown, min: number, max: number): value is numbe
 }
 
 function zone(value: unknown, width: number, height: number): Zone {
-  if (!record(value)) return invalid('The course has an invalid rectangle.');
+  if (!record(value)) return invalid('The level has an invalid rectangle.');
   const { x, y, width: w, height: h } = value;
   if (!numberBetween(x, 0, width) || !numberBetween(y, 0, height)
     || !numberBetween(w, 1, width - x) || !numberBetween(h, 1, height - y)) {
-    return invalid('Keep every course rectangle within the photo.');
+    return invalid('Keep every level rectangle within the photo.');
   }
   return { x, y, width: w, height: h };
 }
 
 function customLevel(value: unknown): { level: Level; photo: Photo } {
-  if (!record(value)) return invalid('The course could not be read.');
+  if (!record(value)) return invalid('The level could not be read.');
   const { width, height, image, start, platforms, checkpoint, exit } = value;
   if (!numberBetween(width, 240, 4096) || !numberBetween(height, 200, 4096)) {
-    return invalid('The course dimensions are outside the supported range.');
+    return invalid('The level dimensions are outside the supported range.');
   }
   const photo = typeof image === 'string' ? decodePhoto(image) : null;
   if (!photo) {
@@ -109,17 +110,20 @@ function customLevel(value: unknown): { level: Level; photo: Photo } {
     }
     return { ...area, id: name, kind, material };
   });
+  const safeObjects = parseStoredObjects(value.objects, width, height);
+  const platformsWithObjects = mergeObjectSupports(safePlatforms, safeObjects);
   const id = randomUUID();
   const level: Level = {
     id,
-    title: label(value.title, 80, 'Enter a course title between 1 and 80 characters.'),
+    title: label(value.title, 80, 'Enter a level title between 1 and 80 characters.'),
     width,
     height,
     image: `/api/room-photo/${id}`,
-    platforms: safePlatforms,
+    platforms: platformsWithObjects,
     start: { x: start.x, y: start.y },
     checkpoint: checkpoint === null ? null : zone(checkpoint, width, height),
     exit: zone(exit, width, height),
+    objects: safeObjects.length ? safeObjects : undefined,
   };
   return { level, photo };
 }
@@ -304,9 +308,9 @@ export function createRooms(io: GameServer): (id: string) => Photo | null {
           levels = [custom.level];
           photo = { id: custom.level.id, asset: custom.photo, draft: true };
         } else if (value.courseId !== undefined) {
-          if (typeof value.courseId !== 'string') return invalid('This course could not be found.');
+          if (typeof value.courseId !== 'string') return invalid('This level could not be found.');
           const course = await loadCatalogCourse(value.courseId);
-          if (!course) return invalid('This course could not be found.');
+          if (!course) return invalid('This level could not be found.');
           const photoId = randomUUID();
           levels = [{ ...course.level, image: `/api/room-photo/${photoId}` }];
           photo = { id: photoId, asset: course.photo, draft: false };
@@ -397,7 +401,7 @@ export function createRooms(io: GameServer): (id: string) => Photo | null {
         requireHost();
         requireRun();
         if (room.phase !== 'cleared' || room.index + 1 >= room.levels.length) {
-          return invalid('There is no next course yet.');
+          return invalid('There is no next level yet.');
         }
         resetRun(room, room.index + 1);
         break;
@@ -405,7 +409,7 @@ export function createRooms(io: GameServer): (id: string) => Photo | null {
         requireHost();
         requireRun();
         if (room.phase !== 'playing' && room.phase !== 'cleared') {
-          return invalid('Wait for the current course to load.');
+          return invalid('Wait for the current level to load.');
         }
         if (value.fromStart === true && (room.phase !== 'cleared' || room.index + 1 !== room.levels.length)) {
           return invalid('Finish the set before replaying it from the start.');
@@ -416,9 +420,9 @@ export function createRooms(io: GameServer): (id: string) => Photo | null {
         requireHost();
         requireRun();
         if (room.phase !== 'cleared' || !room.state.cleared || !room.photo?.draft) {
-          return invalid('Clear your photo course together before publishing.');
+          return invalid('Clear your photo level together before publishing.');
         }
-        if (room.unpublishing) return invalid('Wait until the course is removed from the gallery.');
+        if (room.unpublishing) return invalid('Wait until the level is removed from the gallery.');
         if (room.published) return { ok: true, course: room.published };
         room.publishing ??= publishCatalogLevel(currentLevel(room), session.name, room.photo.asset);
         try {
@@ -433,7 +437,7 @@ export function createRooms(io: GameServer): (id: string) => Photo | null {
       case 'unpublish': {
         requireHost();
         requireRun();
-        if (!room.published) return invalid('This course is already private.');
+        if (!room.published) return invalid('This level is already private.');
         room.unpublishing ??= unpublishCatalogLevel(room.published.id);
         try {
           await room.unpublishing;

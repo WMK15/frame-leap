@@ -113,7 +113,7 @@ export function useRoom(onEvents: (events: GameEvent[]) => void, enabled = true)
     void loadImage(asset).then(() => {
       if (current) void request(socket.current, { type: 'loaded', runId });
     }).catch(() => {
-      if (current) setNotice('The course photo could not load. Try loading it again.');
+      if (current) setNotice('The level photo could not load. Try loading it again.');
     });
     return () => { current = false; };
   }, [asset, runId, online, reloadImage]);

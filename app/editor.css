@@ -13,9 +13,13 @@
 .editor-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 1rem; border-bottom: 4px solid var(--ink); }
 .editor-header h1 { flex: 1; margin: 0; min-width: min(12rem, 50%); font-size: clamp(2.1rem, 6vw, 4.7rem); text-transform: uppercase; }
 .vision-note { flex-basis: 100%; margin: 0; font-size: 0.82rem; line-height: 1.25; color: var(--ink); opacity: 0.76; }
+.panorama-editor-hint { flex-basis: 100%; margin: 0; padding: 0.3rem 0.55rem; border-left: 4px solid var(--amber); background: rgb(246 209 121 / 24%); font: 700 0.88rem/1.25 var(--display); }
+.editor-photo-shell { position: relative; display: grid; min-width: 0; min-height: 0; max-height: 54vh; }
 .editor-scroll { display: grid; place-items: center; min-width: 0; max-height: 54vh; overflow: auto; background: var(--ink); }
+.editor-scroll--wide { display: block; place-items: start; justify-items: start; align-items: start; place-content: start; overflow: auto; touch-action: pan-x pan-y; }
 .editor-scroll:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .editor-map { position: relative; width: min(100%, calc(54vh * var(--map-aspect, 1.7778))); max-height: 54vh; overflow: hidden; background: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.editor-map--wide { width: max(calc(min(46vh, 420px) * var(--map-aspect, 4)), 108%); height: auto; max-height: none; margin: 0; justify-self: start; align-self: start; }
 .editor-map--pan { touch-action: pan-x pan-y; }
 .editor-map img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; object-fit: fill; }
 .editor-surface { position: absolute; min-height: 2px; pointer-events: none; }
@@ -35,6 +39,11 @@
 .editor-actions { justify-content: flex-start; }
 .vision-status { margin: 0.4rem var(--space-page) 0; padding: 0.4rem 0.6rem; border-left: 4px solid var(--amber); background: rgba(246, 209, 121, 0.24); font: 600 0.9rem/1.3 var(--display); }
 .vision-status--busy { border-left-color: var(--mint); }
+.detect-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; width: 100%; min-height: 100svh; padding: max(1rem, var(--safe-top)) max(1rem, var(--safe-right)) max(1rem, var(--safe-bottom)) max(1rem, var(--safe-left)); overflow: hidden; background: rgb(33 35 29 / 82%); overscroll-behavior: contain; touch-action: none; }
+.detect-card { display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem 0.9rem; border: 3px solid var(--ink); background: var(--ivory); box-shadow: 6px 6px 0 var(--ink); color: var(--ink); font: 900 clamp(0.95rem, 3.6vw, 1.25rem)/1 var(--display); white-space: nowrap; }
+.detect-spinner { display: block; width: 0.75rem; height: 0.75rem; border: 2px solid var(--ink); background: var(--amber); animation: detect-pulse 850ms ease-in-out infinite; }
+@keyframes detect-pulse { 0%, 100% { opacity: 0.35; transform: scale(0.78); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .detect-spinner { animation: none; } }
 .editor-room-error { margin: 0.4rem var(--space-page); }
 .result-course { margin: 0; font: 700 clamp(1.1rem, 2.4vw, 1.6rem)/1.1 var(--display); }
 .seat-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -56,13 +65,54 @@
 .game-controls .game-help { width: clamp(4.8rem, 15vw, 7rem); white-space: normal; }
 .game-controls .game-jump { min-width: 64px; }
 
+.panorama-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: max(0.5rem, var(--safe-top)) max(0.5rem, var(--safe-right)) max(0.5rem, var(--safe-bottom)) max(0.5rem, var(--safe-left)); overflow: auto; background: rgb(33 35 29 / 78%); }
+.panorama-panel { width: min(100%, 76rem); max-height: calc(100svh - 1rem); overflow: auto; border: 4px solid var(--ink); background: var(--ivory); padding: 0.8rem; }
+.panorama-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.8rem; }
+.panorama-header h2 { margin: 0; font: 900 clamp(1.8rem, 5vw, 3.6rem)/0.95 var(--display); text-transform: uppercase; }
+.eyebrow { margin: 0 0 0.2rem; font: 700 0.78rem/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+.panorama-lede { margin: 0.6rem 0 0.7rem; font: 600 0.92rem/1.3 var(--display); }
+.panorama-video-wrap { position: relative; width: 100%; height: min(52vh, 430px); overflow: hidden; border: 3px solid var(--ink); background: var(--ink); }
+.panorama-camera--preview .panorama-video-wrap { display: none; }
+.panorama-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.panorama-starting { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ivory); font: 700 1rem/1.2 var(--display); }
+.panorama-ghost { position: absolute; top: 0; right: 0; width: 38%; height: 100%; overflow: hidden; border-left: 3px dashed var(--amber); opacity: 0.45; pointer-events: none; }
+.panorama-ghost img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: right center; }
+.panorama-ghost span { position: absolute; right: 0.3rem; bottom: 0.3rem; padding: 0.15rem 0.3rem; border: 2px solid var(--ink); background: var(--amber); color: var(--ink); font: 900 0.7rem/1 var(--display); text-transform: uppercase; }
+.panorama-guide-line { position: absolute; top: 0; bottom: 0; right: 38%; border-left: 3px dashed var(--amber); pointer-events: none; }
+.panorama-camera-actions { display: grid; gap: 0.55rem; margin-top: 0.65rem; }
+.panorama-progress { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font: 700 0.88rem/1.2 var(--display); }
+.panorama-dots { display: flex; gap: 0.3rem; }
+.panorama-dots i { display: block; width: 0.8rem; height: 0.8rem; border: 2px solid var(--ink); background: transparent; }
+.panorama-dots i.is-filled { background: var(--amber); }
+.panorama-preview { margin-top: 0.65rem; }
+.panorama-preview-scroll { overflow-x: auto; border: 3px solid var(--ink); background: var(--ink); }
+.panorama-preview-scroll img { display: block; width: auto; height: min(46vh, 340px); max-width: none; }
+.panorama-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 1rem; margin-top: 0.45rem; font: 700 0.9rem/1.2 var(--display); }
+.panorama-warning { margin: 0.5rem 0 0; padding: 0.5rem 0.65rem; border-left: 4px solid var(--apricot); background: rgb(255 180 132 / 25%); font: 700 0.92rem/1.25 var(--display); }
+.panorama-actions { margin-top: 0.65rem; }
+.panorama-notice { margin: 0.55rem 0 0; padding: 0.4rem 0.55rem; border-left: 4px solid var(--mint); background: rgb(180 235 210 / 25%); font: 600 0.9rem/1.25 var(--display); }
+.panorama-notice--warning { border-left-color: var(--apricot); background: rgb(255 180 132 / 25%); }
+.panorama-error { display: grid; gap: 0.6rem; padding: 0.8rem 0; }
+.panorama-error p { margin: 0; }
+
 @media (max-width: 600px) {
+  .editor-photo-shell { max-height: 48vh; }
   .editor-scroll { max-height: 48vh; }
   .editor-map { width: min(100%, calc(48vh * var(--map-aspect, 1.7778))); max-height: 48vh; }
-  .editor-header .button-row { width: 100%; }
+  .editor-map--wide { width: max(calc(min(46vh, 420px) * var(--map-aspect, 4)), 108%); height: auto; max-height: none; }
+  .editor-header .button-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 0.35rem; }
+  .editor-header .button-row .ui-button { width: 100%; min-height: 44px; padding-inline: 0.35rem; font-size: 1rem; }
   .editor-actions { flex-direction: column; align-items: flex-start; width: fit-content; max-width: calc(100% - 160px); }
   .editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .editor-fields .form-field:first-child { grid-column: 1 / -1; }
   .editor-fields[data-solo] .form-field:first-child { grid-column: auto; }
   .editor-actions { justify-content: flex-start; }
+  .panorama-panel { padding: 0.65rem; }
+  .panorama-header { align-items: center; }
+  .panorama-header .ui-button { min-height: 44px; padding-inline: 0.6rem; }
+  .panorama-header h2 { font-size: clamp(1.6rem, 8vw, 2.5rem); }
+  .panorama-video-wrap { height: min(42vh, 320px); }
+  .panorama-preview-scroll img { height: min(42vh, 300px); }
+  .panorama-actions .ui-button { min-height: 44px; }
+  .detect-card { padding: 0.6rem 0.75rem; }
 }
