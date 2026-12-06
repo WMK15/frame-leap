@@ -34,7 +34,7 @@ export type Command =
   | { type: 'loaded'; runId: string }
   | { type: 'start' }
   | { type: 'next'; runId: string }
-  | { type: 'replay'; runId: string }
+  | { type: 'replay'; runId: string; fromStart?: boolean }
   | { type: 'leave' }
   | { type: 'publish'; runId: string }
   | { type: 'unpublish'; runId: string }

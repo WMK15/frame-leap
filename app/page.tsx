@@ -167,12 +167,13 @@ export default function Home() {
 
     if (current.phase === 'cleared') {
       const next = current.index + 1 < current.total;
+      const setComplete = !next && current.total > 1;
       return shell(<Panel image={current.level.image}>
-        <h1 className="room-title">Both made it</h1>
+        <h1 className="room-title">{setComplete ? 'Set complete' : 'Both made it'}</h1>
         <p className="result-course">{current.level.title}{current.total > 1 ? ` · ${current.index + 1}/${current.total}` : ''}</p>
         {host ? <div className="button-row">
           {next && <Button variant="amber" onClick={() => void act({ type: 'next', runId: current.runId })}>Next course</Button>}
-          <Button variant={next ? 'cream' : 'amber'} onClick={() => void act({ type: 'replay', runId: current.runId })}>Replay course</Button>
+          <Button variant={next ? 'cream' : 'amber'} onClick={() => void act({ type: 'replay', runId: current.runId, fromStart: setComplete })}>{setComplete ? 'Replay set' : 'Replay course'}</Button>
           {current.canPublish && <Button variant="cream" onClick={() => setPublishOpen(true)}>Publish course</Button>}
         </div> : <p>Waiting for {names[current.host]}.</p>}
         {published && <Button variant="cream" onClick={() => void copy(`${window.location.origin}/?course=${encodeURIComponent(published.id)}`, 'Course link copied.')}>Copy course link</Button>}

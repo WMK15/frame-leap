@@ -407,7 +407,10 @@ export function createRooms(io: GameServer): (id: string) => Photo | null {
         if (room.phase !== 'playing' && room.phase !== 'cleared') {
           return invalid('Wait for the current course to load.');
         }
-        resetRun(room, room.index);
+        if (value.fromStart === true && (room.phase !== 'cleared' || room.index + 1 !== room.levels.length)) {
+          return invalid('Finish the set before replaying it from the start.');
+        }
+        resetRun(room, value.fromStart === true ? 0 : room.index);
         break;
       case 'publish': {
         requireHost();
