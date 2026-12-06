@@ -2,17 +2,27 @@
 
 ## Source and design
 
-- [x] Replace the earlier standalone Vite Counterweight playtest with the working Next.js source from archive commit `0c0b036cb2c12d6ce87c12611b0b2ce692d7ecfe`, preserving the cream/ink square-button design, Barlow Condensed typography, three café starter stages, photo editor, camera/import inputs, detected and editable ledges, draggable Start and Door, solo Boost, and all six bundled Mirelo effects.
-  - Evidence: `app/`, `components/`, `lib/`, `public/audio/` and `tests/` now come from the archive; `npm run typecheck`, `npm test` and `NEXT_PUBLIC_FRAME_LEAP_MODE=solo npm run build` pass.
-- [x] Use the browser-only solo build as the deployable baseline and remove the non-working online entry point from the static title screen.
-  - Evidence: `ONLINE_ROOMS` is false when `NEXT_PUBLIC_FRAME_LEAP_MODE=solo`; the static export contains Play solo, Make a course and Play Counterweight, with no Join game. The optional custom Node/Socket.IO build remains available through `npm run dev:online`.
-
-## Title and course flow
-
-- [x] Put Play solo and Make a course on the title screen, plus a direct Play Counterweight shortcut. Play solo launches alone and runs the three starter stages followed by Counterweight; no second device is required.
+- [x] Use the working Next.js source from archive commit `0c0b036cb2c12d6ce87c12611b0b2ce692d7ecfe`, preserving the cream/ink square-button design, Barlow Condensed typography, three café starter stages, photo editor, camera/import inputs, editable ledges, draggable Start and Door, solo Boost, and all six bundled Mirelo effects.
+  - Evidence: `app/`, `components/`, `lib/`, `public/audio/` and `tests/` come from the archive; typecheck, unit tests and the production build pass.
+- [x] Keep Play solo and Make a course on the title screen, plus the direct Counterweight shortcut. Play solo launches alone and runs the three starter stages followed by Counterweight.
   - Evidence: browser QA opened Café Counter from Play solo and Counterweight from the shortcut; `PLAY_LEVELS` is covered by a unit test.
-- [x] Keep the photo editor usable from the top-level game: Make a course > Take photo uses a native `input[type=file][accept="image/*"][capture="environment"]`; Import photo remains a separate input. A selected photo appears on the stage, generates editable ledges, and can enter Play solo locally.
-  - Evidence: Playwright imported `/home/ubuntu/test-table.jpg`, found five editable surfaces, dragged Start, and entered a local run in desktop and 390 × 844 emulated mobile Chromium. Physical iPhone testing was not performed.
+- [x] Keep Make a course > Take photo on a native `input[type=file][accept="image/*"][capture="environment"]`, with Import photo as a separate input. A selected photo appears on the stage and can enter Play solo locally.
+  - Evidence: Playwright imported a test photo, found editable surfaces, dragged Start, and entered a local run on desktop and 390 × 844 emulated mobile Chromium. Physical iPhone testing was not performed.
+
+## Automatic photo detection
+
+- [x] On an accepted photo, automatically send one resized, metadata-reduced JPEG of the exact playable crop to a same-origin server endpoint, show “Detecting ledges…”, and show the validated result as editable geometry.
+  - Evidence: `components/photo-editor.tsx`, `lib/photo.ts` `visionPhoto`, `lib/vision.ts`, and `app/api/detect/route.ts`; Playwright success path passed.
+- [x] Disclose AI use before capture/import, keep Take photo, Import photo, manual drawing and the existing physics/editor, and keep Start/Door safe when AI ledges are added.
+  - Evidence: editor disclosure line; `applyVision` preserves solids and the platforms under Start/Door, then re-places both.
+- [x] Use the Manus-managed OpenAI-compatible GPT-5 mini vision model with image input and strict structured JSON. No browser-side model call and no credentials in client code, ZIP or Git.
+  - Evidence: server-only `MANUS_API_URL`/`MANUS_API_KEY` (with `BUILT_IN_FORGE_*` fallbacks); three live image calls returned distinct ledge geometry; `grep`/Git checks contain no key material.
+- [x] Validate and cap normalized horizontal ledges and materials, snap to nearby detector edges when useful, and never silently override edits during detection.
+  - Evidence: 8-ledge cap, 0–1 bounds, confidence and material filters, nearby-edge snapping, edit-preservation skip; unit and Playwright checks pass.
+- [x] Race-proof detection: cancel or discard superseded results, abort on a new photo or editor unmount, and recover with local ledges after failure or timeout.
+  - Evidence: AbortController and token checks; Playwright race and forced-502 recovery checks pass.
+- [x] Bound the endpoint: supported JSON content type, small maximum image/body, no external URL fetching, no image logging or persistence, finite timeout, concurrency limit, per-client and global rate limits.
+  - Evidence: 480 KB image cap, 700,000-character body cap, 20-second timeout, 3 concurrent, 4/minute per hashed client and 24/minute global; failure logs contain no image bytes.
 
 ## Counterweight integration
 
@@ -23,14 +33,17 @@
 
 ## Assets and credits
 
-- [x] Mark generated and licensed assets and credit the Manus-authored Counterweight integration and Mirelo audio visibly and in project docs.
+- [x] Mark generated and licensed assets and credit the Manus-authored Counterweight integration, Mirelo audio and server-side OpenAI vision.
   - Evidence: title-screen credit line; `CREDITS.md` asset table; README build credits; Barlow OFL and MindAR notices retained.
 
 ## Deployment and delivery
 
-- [x] Publish the updated game on the existing Manus Webdev project and HTTPS domain; leave task and repository private.
-  - Evidence: version `15bd854c4a900df7cbeb863bcc01c99283c42b7d` published at `https://frameleap-q79m3aa3.manus.space` with owner visibility; see `QA.md` for the direct-access gate.
-- [x] Provide the updated source as a private downloadable archive from this task, excluding dependencies, build output and Git history.
-  - Evidence: `/home/ubuntu/frame-leap-unified-source.zip` (735 KB), built with `git archive` from the checkpoint.
-- [x] Report the live URL, checks actually run, and the explicit judge visibility requirement.
-  - Evidence: `QA.md` and the final delivery report; judges need Change visibility → Public on the publish result card.
+- [x] Keep the badge-safe layout in every revision. On the public site at 1280 × 720, 320 × 710 and 844 × 390, all game controls and editor Play solo hit their own buttons, avoid the badge, and respond to real pointer presses.
+  - Evidence: Playwright hit-testing and pointer activation checks; measured badge rectangles are recorded in `QA.md`.
+- [x] Switch the existing Manus project from static export to server/container hosting, check in the vision source, and publish the same HTTPS domain only after the production server’s actual image calls work.
+  - Evidence: version `81fe8ca4d4ee37f0a9f5d3a6c8425138825d5fe4` is published with container hosting, `/api/health` readiness and public visibility; public `/api/detect` returned 200 JSON for two photos.
+- [x] Re-run public HTTPS QA on the vision revision: two different photos with distinct geometry, failing-request recovery, a complete photo run using real pointer clicks, badge hit-testing at the three sizes, and all six audio files.
+  - Evidence: see the “Final public HTTPS checks” section of `QA.md`; all checks passed with no page errors.
+- [ ] Push a topic branch to private `WMK15/frame-leap` based on current `main`: one commit for the already-published integrated game and badge fix, a separate commit for vision. Report the branch and exact commits before any main change; do not change the source repository’s main.
+- [ ] Provide the updated source as a private downloadable archive from this task, excluding dependencies, build output, test images of people and Git history.
+- [ ] Report the live URL, checks actually run, the emulated-mobile limitation, the public-site requirement for judges, and the private task/repository requirement.

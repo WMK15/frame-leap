@@ -128,6 +128,23 @@ export async function levelFromPhoto(file: File): Promise<Level> {
   }
 }
 
+/**
+ * Build the one small image the vision endpoint receives. It is the exact
+ * playable crop, re-encoded through a canvas so camera metadata cannot travel
+ * with it, and capped at 960 x 540 for a bounded request.
+ */
+export async function visionPhoto(level: Level): Promise<string> {
+  const image = await loadImage(level.image);
+  const scale = Math.min(960 / image.naturalWidth, 540 / image.naturalHeight, 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not prepare the photo for detection.');
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.8);
+}
+
 export async function roomPhoto(level: Level): Promise<Level> {
   if (level.image.startsWith('data:image/')) return level;
   const image = await loadImage(level.image);

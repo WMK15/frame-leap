@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGame, EMPTY_INPUT, stepGame, type Input, type Level, type Player } from '../lib/game';
 import { COUNTERWEIGHT_LEVEL, PLAY_LEVELS, SAMPLE_LEVELS } from '../lib/levels';
+import { normalizeVisionLedges, parseVisionLedges } from '../lib/vision';
 
 const stage: Level = {
   id: 'test-stage', title: 'Test stage', image: '/cafe.jpg', width: 960, height: 540,
@@ -159,4 +160,29 @@ test('Counterweight: a normal jump cannot reach the 110 px ledge, but the solo b
 
 test('the solo playlist contains the three starter courses and Counterweight', () => {
   assert.deepEqual(PLAY_LEVELS.map(({ id }) => id), ['cafe-counter', 'long-table', 'last-order', 'counterweight']);
+});
+
+test('vision ledges are capped, validated, and snapped to nearby photo edges', () => {
+  const level = {
+    width: 960,
+    height: 540,
+    platforms: [
+      { id: 'floor', x: 0, y: 480, width: 960, height: 60, kind: 'solid' as const, material: 'wood' as const },
+      { id: 'edge', x: 100, y: 300, width: 300, height: 8, kind: 'oneway' as const, material: 'wood' as const },
+    ],
+  };
+  const raw = {
+    ledges: [
+      { x: 0.1, y: 0.57, width: 0.3, material: 'paper', confidence: 0.9 },
+      { x: 0.6, y: 0.5, width: 0.2, material: 'stone', confidence: 0.9 },
+      { x: 0.05, y: 0.2, width: 0.25, material: 'wood', confidence: 0.2 },
+      ...Array.from({ length: 10 }, (_, index) => ({ x: 0.02 + index * 0.08, y: 0.3 + index * 0.03, width: 0.08, material: 'ceramic', confidence: 0.8 })),
+    ],
+  };
+  assert.equal(parseVisionLedges(raw).length, 6, 'the input cap and invalid-row filters are applied');
+  const normalized = normalizeVisionLedges(raw, level);
+  assert.ok(normalized.length <= 8);
+  assert.equal(normalized[0].y, 300, 'the rough line snaps to the nearby detected edge');
+  assert.equal(normalized[0].material, 'paper');
+  assert.ok(normalized.every((platform) => platform.y < 480));
 });

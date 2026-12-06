@@ -15,7 +15,7 @@ import './editor.css';
 type Screen = 'title' | 'join' | 'editor' | 'gallery';
 type LocalRun = { courses: Level[]; index: number; attempt: number; cleared: boolean; kind: 'starter' | 'bonus' | 'custom' | 'practice' };
 const NAME_KEY = 'frame-leap-player-name';
-const ONLINE_ROOMS = process.env.NEXT_PUBLIC_FRAME_LEAP_MODE !== 'solo';
+const ONLINE_ROOMS = process.env.NEXT_PUBLIC_FRAME_LEAP_MODE === 'online';
 
 function Scene({ src, className = 'room-scene' }: { src: string; className?: string }) {
   return <div className={className} aria-hidden="true">

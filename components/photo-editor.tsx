@@ -1,11 +1,12 @@
 'use client';
 
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Button, Input, Label } from './ui';
 import { ArMap } from './ar-map';
-import type { Level, Material } from '../lib/game';
-import { doorway, levelFromPhoto, makePlatform, placeOnSurface, validateLevel } from '../lib/photo';
+import type { Level, Material, Platform } from '../lib/game';
+import { doorway, levelFromPhoto, makePlatform, placeOnSurface, validateLevel, visionPhoto } from '../lib/photo';
 import { SAMPLE_LEVELS } from '../lib/levels';
+import { detectPhotoLedges, normalizeVisionLedges } from '../lib/vision';
 
 type Tool = 'pan' | 'ledge' | 'solid' | 'start' | 'exit' | 'checkpoint' | 'erase';
 type Point = { x: number; y: number };
@@ -25,28 +26,119 @@ export function PhotoEditor({ level, onLevel, name, onName, busy, onSolo, onPrev
   const map = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ id: number; tool: Tool; start: Point } | null>(null);
   const past = useRef<Level[]>([]);
+  const vision = useRef<{ token: number; controller: AbortController | null; edited: boolean }>({ token: 0, controller: null, edited: false });
   const [tool, setTool] = useState<Tool>('pan');
   const [material, setMaterial] = useState<Material>('wood');
   const [anchor, setAnchor] = useState<Point | null>(null);
   const [selection, setSelection] = useState<Point | null>(null);
   const [notice, setNotice] = useState('');
   const [reading, setReading] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [visionStatus, setVisionStatus] = useState('');
 
-  function change(next: Level) {
+  useEffect(() => () => {
+    vision.current.token += 1;
+    vision.current.controller?.abort();
+  }, []);
+
+  function markEdited() {
+    if (vision.current.controller) vision.current.edited = true;
+  }
+
+  function change(next: Level, fromVision = false) {
+    if (!fromVision) markEdited();
     past.current = [...past.current.slice(-19), level];
     onLevel(next);
   }
 
+  function cancelVision() {
+    vision.current.token += 1;
+    vision.current.controller?.abort();
+    vision.current.controller = null;
+    setDetecting(false);
+  }
+
+  function containsSurface(platform: Platform, point: Point): boolean {
+    return point.x >= platform.x - 6 && point.x <= platform.x + platform.width + 6
+      && Math.abs(point.y - platform.y) <= 12;
+  }
+
+  function applyVision(source: Level, ai: Platform[]) {
+    const solids = source.platforms.filter((platform) => platform.kind === 'solid');
+    const floorY = solids.reduce((lowest, platform) => Math.max(lowest, platform.y), Math.round(source.height * 0.88));
+    const preserved = source.platforms.filter((platform) => platform.kind === 'solid'
+      || containsSurface(platform, source.start)
+      || containsSurface(platform, { x: source.exit.x + source.exit.width / 2, y: source.exit.y + source.exit.height }));
+    const platforms = [...preserved];
+    for (const ledge of ai) {
+      if (!platforms.some((platform) => Math.abs(platform.y - ledge.y) < 10
+        && platform.x < ledge.x + ledge.width + 6 && ledge.x < platform.x + platform.width + 6)) platforms.push(ledge);
+    }
+
+    let next: Level = { ...source, platforms };
+    let start = placeOnSurface(next, source.start.x, source.start.y, 2)
+      ?? placeOnSurface(next, Math.round(next.width * 0.15), floorY, 45, 66);
+    if (!start) start = { x: Math.round(next.width * 0.15), y: floorY };
+    let exit = placeOnSurface(next, source.exit.x + source.exit.width / 2, source.exit.y + source.exit.height, 2, source.exit.width);
+    if (!exit || Math.hypot(exit.x - start.x, exit.y - start.y) < 75) {
+      exit = placeOnSurface(next, Math.round(next.width * 0.8), floorY, 45, 78);
+    }
+    if (!exit) exit = { x: Math.round(next.width * 0.8), y: floorY };
+    next = { ...next, start, exit: doorway(exit.x, exit.y) };
+    change(next, true);
+  }
+
+  async function startVision(source: Level) {
+    const token = vision.current.token + 1;
+    const controller = new AbortController();
+    vision.current = { token, controller, edited: false };
+    setDetecting(true);
+    setVisionStatus('');
+    const timer = window.setTimeout(() => controller.abort(), 25_000);
+    try {
+      const image = await visionPhoto(source);
+      if (vision.current.token !== token) return;
+      const raw = await detectPhotoLedges(image, controller.signal);
+      if (vision.current.token !== token) return;
+      if (vision.current.edited) {
+        setVisionStatus('AI result skipped to keep your edits. Local ledges are ready.');
+        return;
+      }
+      const ai = normalizeVisionLedges({ ledges: raw }, source);
+      if (!ai.length) {
+        setVisionStatus('AI found no clear ledges. Local ledges are ready to edit.');
+        return;
+      }
+      applyVision(source, ai);
+      setVisionStatus(`AI suggested ${ai.length} ledges. Adjust them or draw your own.`);
+    } catch {
+      if (vision.current.token !== token) return;
+      setVisionStatus(controller.signal.aborted
+        ? 'AI detection timed out. Local ledges are ready to edit.'
+        : 'AI detection is unavailable. Local ledges are ready to edit.');
+    } finally {
+      window.clearTimeout(timer);
+      if (vision.current.token === token) {
+        vision.current.controller = null;
+        setDetecting(false);
+      }
+    }
+  }
+
   async function openPhoto(file: File | undefined) {
     if (!file) return;
+    cancelVision();
     setReading(true);
     setNotice('');
+    setVisionStatus('');
     try {
       const next = await levelFromPhoto(file);
-      change(next);
+      change(next, true);
       setAnchor(null);
       setTool('pan');
       setNotice(next.platforms.length > 1 ? 'Review the suggested ledges, then place Start and Door.' : 'Draw ledges, then place Start and Door.');
+      setReading(false);
+      void startVision(next);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not open the photo.');
     } finally {
@@ -157,6 +249,7 @@ export function PhotoEditor({ level, onLevel, name, onName, busy, onSolo, onPrev
           <Button variant="cream" onClick={() => library.current?.click()} disabled={reading}>Import photo</Button>
           <ArMap level={level} />
         </div>
+        <p className="vision-note">AI detects ledges from your photo. One resized JPEG is sent to this site&apos;s server for that check; it is not saved or published.</p>
         <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={(event) => { void openPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
         <input hidden ref={library} type="file" accept="image/*" onChange={(event) => { void openPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
       </header>
@@ -182,6 +275,7 @@ export function PhotoEditor({ level, onLevel, name, onName, busy, onSolo, onPrev
           {tools.map(({ id, name: label }) => <Button key={id} variant={tool === id ? 'ink' : 'cream'} aria-pressed={tool === id}
             onClick={() => { setTool(id); setAnchor(null); setNotice(''); }}>{label}</Button>)}
           <Button variant="cream" disabled={!past.current.length} onClick={() => {
+            markEdited();
             const previous = past.current.pop();
             if (previous) onLevel(previous);
             setAnchor(null);
@@ -189,10 +283,11 @@ export function PhotoEditor({ level, onLevel, name, onName, busy, onSolo, onPrev
           }}>Undo</Button>
         </div>
         <div className="editor-fields" data-solo={!onOpen || undefined}>
-          <div className="form-field"><Label htmlFor="editor-title-input">Course title</Label><Input id="editor-title-input" value={level.title} maxLength={80} onChange={(event) => onLevel({ ...level, title: event.target.value })} /></div>
+          <div className="form-field"><Label htmlFor="editor-title-input">Course title</Label><Input id="editor-title-input" value={level.title} maxLength={80} onChange={(event) => { markEdited(); onLevel({ ...level, title: event.target.value }); }} /></div>
           {onOpen && <div className="form-field"><Label htmlFor="editor-player">Your name</Label><Input id="editor-player" value={name} maxLength={24} autoComplete="nickname" placeholder="Host" onChange={(event) => onName(event.target.value)} /></div>}
           <div className="form-field"><Label htmlFor="editor-material">Material</Label><select id="editor-material" className="ui-input" value={material} onChange={(event) => setMaterial(event.target.value as Material)}><option value="wood">Wood</option><option value="paper">Paper</option><option value="ceramic">Ceramic</option></select></div>
         </div>
+        {(detecting || visionStatus) && <p className={`vision-status${detecting ? ' vision-status--busy' : ''}`} role="status" aria-live="polite">{detecting ? 'Detecting ledges…' : visionStatus}</p>}
         {notice && <p className="error-message" role="status">{notice}</p>}
         <div className="button-row editor-actions">
           <Button variant={onOpen ? 'cream' : 'amber'} disabled={reading || busy} onClick={() => run(onSolo)}>Play solo</Button>
