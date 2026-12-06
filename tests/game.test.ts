@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGame, EMPTY_INPUT, stepGame, type Input, type Level, type Player } from '../lib/game';
-import { SAMPLE_LEVELS } from '../lib/levels';
+import { COUNTERWEIGHT_LEVEL, PLAY_LEVELS, SAMPLE_LEVELS } from '../lib/levels';
 
 const stage: Level = {
   id: 'test-stage', title: 'Test stage', image: '/cafe.jpg', width: 960, height: 540,
@@ -119,3 +119,44 @@ for (const [index, level] of SAMPLE_LEVELS.entries()) {
     follow(finish, () => state.cleared);
   });
 }
+
+test('Counterweight: a normal jump cannot reach the 110 px ledge, but the solo boost can', () => {
+  const normal = createGame(COUNTERWEIGHT_LEVEL, { solo: true });
+  normal.players[0].x = 520;
+  let normalApex = normal.players[0].y;
+  stepGame(normal, COUNTERWEIGHT_LEVEL, [{ ...EMPTY_INPUT, jump: true }, EMPTY_INPUT]);
+  for (let tick = 0; tick < 120; tick++) {
+    normalApex = Math.min(normalApex, normal.players[0].y);
+    stepGame(normal, COUNTERWEIGHT_LEVEL, [{ ...EMPTY_INPUT, right: true }, EMPTY_INPUT]);
+  }
+  assert.ok(normalApex > COUNTERWEIGHT_LEVEL.platforms[1].y, 'the 85 px jump stays below the high ledge');
+  assert.notEqual(normal.players[0].groundId, 'high-ledge');
+
+  const state = createGame(COUNTERWEIGHT_LEVEL, { solo: true });
+  const player = state.players[0];
+  for (let tick = 0; tick < 180 && player.x < 520; tick++) {
+    stepGame(state, COUNTERWEIGHT_LEVEL, [{ ...EMPTY_INPUT, right: true }, EMPTY_INPUT]);
+  }
+  assert.ok(player.x >= 520);
+  const boost = stepGame(state, COUNTERWEIGHT_LEVEL, [{ ...EMPTY_INPUT, help: true }, EMPTY_INPUT]);
+  assert.ok(boost.some(({ type }) => type === 'boost'));
+  for (let tick = 0; tick < 180 && player.groundId !== 'high-ledge'; tick++) {
+    stepGame(state, COUNTERWEIGHT_LEVEL, [{ ...EMPTY_INPUT, right: true }, EMPTY_INPUT]);
+  }
+  assert.equal(player.groundId, 'high-ledge');
+  assert.equal(state.checkpointActive, true);
+  assert.ok(player.x > 600, 'the landing is on the high ledge');
+
+  const doorCenter = COUNTERWEIGHT_LEVEL.exit.x + COUNTERWEIGHT_LEVEL.exit.width / 2;
+  for (let tick = 0; tick < 120 && player.x < doorCenter; tick++) {
+    stepGame(state, COUNTERWEIGHT_LEVEL, [{ ...EMPTY_INPUT, right: true }, EMPTY_INPUT]);
+  }
+  for (let tick = 0; tick < 30 && !state.cleared; tick++) {
+    stepGame(state, COUNTERWEIGHT_LEVEL, [EMPTY_INPUT, EMPTY_INPUT]);
+  }
+  assert.equal(state.cleared, true);
+});
+
+test('the solo playlist contains the three starter courses and Counterweight', () => {
+  assert.deepEqual(PLAY_LEVELS.map(({ id }) => id), ['cafe-counter', 'long-table', 'last-order', 'counterweight']);
+});

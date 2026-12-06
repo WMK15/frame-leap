@@ -50,3 +50,26 @@ export const SAMPLE_LEVELS: Level[] = [
     exit: { x: 1120, y: 352, width: 86, height: 49 },
   },
 ];
+
+/**
+ * The original Counterweight bonus course, rebuilt for this engine.
+ * The counter is 110 px below the high ledge: a normal jump (85 px) cannot
+ * reach it, but the solo boost (156 px) can. Land on the ledge, walk into
+ * the door zone, and hold it for the finish.
+ */
+export const COUNTERWEIGHT_LEVEL: Level = {
+  id: 'counterweight',
+  title: 'Counterweight',
+  image: '/counterweight-cafe.webp',
+  width: 960,
+  height: 540,
+  platforms: [
+    { id: 'counter', x: 0, y: 460, width: 960, height: 80, kind: 'solid', material: 'wood' },
+    { id: 'high-ledge', x: 600, y: 350, width: 300, height: 18, kind: 'oneway', material: 'wood' },
+  ],
+  start: { x: 150, y: 460 },
+  checkpoint: { x: 620, y: 301, width: 120, height: 49 },
+  exit: { x: 760, y: 301, width: 100, height: 49 },
+};
+
+export const PLAY_LEVELS: Level[] = [...SAMPLE_LEVELS, COUNTERWEIGHT_LEVEL];

@@ -6,14 +6,14 @@ import { GameRun } from '../components/game-run';
 import { PhotoEditor } from '../components/photo-editor';
 import { playGameEvents, unlockAudio } from '../lib/audio';
 import type { GameEvent, GameState, Level } from '../lib/game';
-import { SAMPLE_LEVELS } from '../lib/levels';
+import { COUNTERWEIGHT_LEVEL, PLAY_LEVELS, SAMPLE_LEVELS } from '../lib/levels';
 import { roomPhoto } from '../lib/photo';
 import type { Command, CommandResult, CourseCard } from '../lib/protocol';
 import { useRoom } from '../lib/use-room';
 import './editor.css';
 
 type Screen = 'title' | 'join' | 'editor' | 'gallery';
-type LocalRun = { courses: Level[]; index: number; attempt: number; cleared: boolean; kind: 'starter' | 'custom' | 'practice' };
+type LocalRun = { courses: Level[]; index: number; attempt: number; cleared: boolean; kind: 'starter' | 'bonus' | 'custom' | 'practice' };
 const NAME_KEY = 'frame-leap-player-name';
 const ONLINE_ROOMS = process.env.NEXT_PUBLIC_FRAME_LEAP_MODE !== 'solo';
 
@@ -138,7 +138,7 @@ export default function Home() {
 
   function playLocal(kind: LocalRun['kind']) {
     if (sound) unlockAudio();
-    const courses = kind === 'starter' ? SAMPLE_LEVELS : [draft];
+    const courses = kind === 'starter' ? PLAY_LEVELS : kind === 'bonus' ? [COUNTERWEIGHT_LEVEL] : [draft];
     setLocalRun({ kind, courses, index: 0, attempt: 0, cleared: false });
   }
 
@@ -153,7 +153,7 @@ export default function Home() {
     const starter = kind === 'starter';
     const showNext = index + 1 < courses.length;
     const setComplete = starter && !showNext;
-    const leaveLabel = starter ? 'Back to title' : 'Back to editor';
+    const leaveLabel = starter || kind === 'bonus' ? 'Back to title' : 'Back to editor';
     const leaveLocal = () => setLocalRun(null);
     const playAt = (next: number) => setLocalRun({ ...localRun, index: next, cleared: false, attempt: attempt + 1 });
 
@@ -274,9 +274,11 @@ export default function Home() {
       <h1 className="wordmark" aria-label="Frame Leap"><span>Frame</span><span>Leap</span></h1>
       <div className="title-actions">
         <Button variant="amber" onClick={() => playLocal('starter')}>Play solo</Button>
-        {ONLINE_ROOMS && <Button variant="cream" onClick={() => go('join')}>Join game</Button>}
         <Button variant="cream" onClick={() => go('editor')}>Make a course</Button>
+        <Button variant="outline" onClick={() => playLocal('bonus')}>Play Counterweight</Button>
       </div>
+      <p className="title-note"><strong>Four photo courses.</strong> Play solo starts with the three café stages and ends on the Manus-authored Counterweight course.</p>
+      <p className="title-credit">Counterweight course by Manus · Sound by Mirelo AI · Generated café scenery · Barlow Condensed (OFL)</p>
       {feedback}
     </section>
     <Scene src="/cafe.jpg" />

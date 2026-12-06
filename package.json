@@ -2,11 +2,14 @@
   "name": "frame-leap",
   "version": "0.1.0",
   "private": true,
-  "description": "A two-player platformer built on photos of real places.",
+  "description": "Frame Leap: a photo-led co-op and solo platformer. Solo build for the one-day jam.",
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "tsx watch server.ts",
+    "dev": "next dev -p 3000",
+    "dev:online": "tsx watch server.ts",
     "build": "next build",
     "start": "node --import tsx server.ts --production",
     "typecheck": "tsc --noEmit",

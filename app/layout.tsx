@@ -14,8 +14,10 @@ const barlow = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Frame Leap',
-  description: 'Turn a photo into a platformer and make it to the door.',
+  title: 'Frame Leap — Photo Platformer',
+  description: 'Turn a photo into a platformer. Play four solo courses, boost to the high ledge, or build a course from your camera.',
+  applicationName: 'Frame Leap',
+  icons: { icon: '/favicon.svg' },
 };
 
 export const viewport: Viewport = {

@@ -162,7 +162,7 @@ export function PhotoEditor({ level, onLevel, name, onName, busy, onSolo, onPrev
       </header>
       <div className="editor-scroll" aria-label="Course photo" tabIndex={0}>
         <div className={`editor-map ${tool === 'pan' ? 'editor-map--pan' : ''}`} ref={map}
-          style={{ aspectRatio: `${level.width} / ${level.height}`, width: `${Math.max(100, level.width / 960 * 100)}%` }}
+          style={{ aspectRatio: `${level.width} / ${level.height}`, '--map-aspect': level.width / level.height } as CSSProperties}
           onPointerDown={begin} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel}>
           {/* Local photo uploads are already cropped and compressed before display. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -195,10 +195,10 @@ export function PhotoEditor({ level, onLevel, name, onName, busy, onSolo, onPrev
         </div>
         {notice && <p className="error-message" role="status">{notice}</p>}
         <div className="button-row editor-actions">
+          <Button variant={onOpen ? 'cream' : 'amber'} disabled={reading || busy} onClick={() => run(onSolo)}>Play solo</Button>
           <Button variant="cream" onClick={() => { change(SAMPLE_LEVELS[0]); setNotice(''); }}>Use sample photo</Button>
           {onPreview && <Button variant="cream" disabled={reading || busy} onClick={() => run(onPreview)}>Test co-op</Button>}
           {onSample && <Button variant="cream" disabled={busy} onClick={onSample}>Play starter set</Button>}
-          <Button variant={onOpen ? 'cream' : 'amber'} disabled={reading || busy} onClick={() => run(onSolo)}>Play solo</Button>
           {onOpen && <Button variant="amber" disabled={reading || busy} onClick={() => run(onOpen)}>{busy ? 'Opening room…' : 'Open room'}</Button>}
         </div>
       </div>
