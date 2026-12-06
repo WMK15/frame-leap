@@ -41,6 +41,8 @@ export type Player = {
 
 export type GameState = {
   players: [Player, Player];
+  solo: boolean;
+  boostAvailable: boolean;
   checkpointReached: [boolean, boolean];
   checkpointActive: boolean;
   cleared: boolean;
@@ -66,6 +68,7 @@ export const EMPTY_INPUT: Input = {
 };
 
 const SEATS = [0, 1] as const;
+const SOLO_SEATS = [0] as const;
 const STEP = 1 / 60;
 const HALF_WIDTH = PLAYER_WIDTH / 2;
 const SPEED = 250;
@@ -188,8 +191,8 @@ function bodyIsClear(level: Level, position: Position): boolean {
     && position.y - PLAYER_HEIGHT < platform.y + platform.height - EPSILON);
 }
 
-function newPlayer(level: Level, seat: Seat, checkpointActive: boolean): Player {
-  const offset = seat === 0 ? -14 : 14;
+function newPlayer(level: Level, seat: Seat, checkpointActive: boolean, solo = false): Player {
+  const offset = solo ? 0 : seat === 0 ? -14 : 14;
   let x = clamp(level.start.x + offset, HALF_WIDTH, level.width - HALF_WIDTH);
   let y = Math.max(PLAYER_HEIGHT, level.start.y);
 
@@ -220,9 +223,11 @@ function newPlayer(level: Level, seat: Seat, checkpointActive: boolean): Player 
   };
 }
 
-export function createGame(level: Level): GameState {
+export function createGame(level: Level, { solo = false }: { solo?: boolean } = {}): GameState {
   return {
-    players: [newPlayer(level, 0, false), newPlayer(level, 1, false)],
+    players: [newPlayer(level, 0, false, solo), newPlayer(level, 1, false)],
+    solo,
+    boostAvailable: solo,
     checkpointReached: [false, false],
     checkpointActive: false,
     cleared: false,
@@ -262,6 +267,7 @@ function pullTarget(level: Level, upper: Player, lower: Player): Position | null
 }
 
 export function helpLabel(state: GameState, level: Level, seat: Seat): string {
+  if (state.solo) return 'Boost';
   const player = state.players[seat];
   const partner = state.players[partnerOf(seat)];
   if (withinPullReach(player, partner)) {
@@ -303,23 +309,29 @@ function inZone(player: Player, zone: Zone): boolean {
     && centerY >= zone.y && centerY <= zone.y + zone.height;
 }
 
+function respawnPlayer(state: GameState, level: Level, seat: Seat, events: GameEvent[]) {
+  state.players[seat] = newPlayer(level, seat, state.checkpointActive, state.solo);
+  if (state.solo) state.boostAvailable = true;
+  events.push({ type: 'respawn', seat });
+}
+
 function advance(state: GameState, level: Level, inputs: [Input, Input], dt: number, events: GameEvent[]) {
-  for (const seat of SEATS) {
+  const seats = state.solo ? SOLO_SEATS : SEATS;
+  for (const seat of seats) {
     const player = state.players[seat];
     const input = inputs[seat];
     if (input.checkpoint) {
-      state.players[seat] = newPlayer(level, seat, state.checkpointActive);
-      events.push({ type: 'respawn', seat });
+      respawnPlayer(state, level, seat, events);
       continue;
     }
-    if (input.help) applyHelp(state, level, seat, events);
+    if (input.help && !state.solo) applyHelp(state, level, seat, events);
     if (input.left !== input.right || input.jump) player.braced = false;
   }
 
-  const boosted = SEATS.map((seat) => !inputs[seat].checkpoint && inputs[seat].jump
+  const boosted = seats.map((seat) => !state.solo && !inputs[seat].checkpoint && inputs[seat].jump
     && canBoost(state.players[seat], state.players[partnerOf(seat)]));
 
-  for (const seat of SEATS) {
+  for (const seat of seats) {
     const player = state.players[seat];
     const input = inputs[seat];
     if (input.checkpoint) continue;
@@ -327,25 +339,30 @@ function advance(state: GameState, level: Level, inputs: [Input, Input], dt: num
     player.vx = player.braced ? 0 : direction * SPEED;
     if (direction !== 0) player.facing = direction > 0 ? 1 : -1;
 
-    if (input.jump && player.grounded) {
+    const soloBoost = state.solo && input.help && state.boostAvailable;
+    const boost = soloBoost || boosted[seat];
+    if (soloBoost || (input.jump && player.grounded)) {
       const material = level.platforms.find((platform) => platform.id === player.groundId)?.material;
-      player.vy = boosted[seat] ? -BOOST_SPEED : -JUMP_SPEED;
+      player.vy = boost ? -BOOST_SPEED : -JUMP_SPEED;
       player.grounded = false;
       player.groundId = null;
 
-      if (boosted[seat]) {
-        state.players[partnerOf(seat)].braced = false;
+      if (boost) {
+        if (soloBoost) state.boostAvailable = false;
+        else state.players[partnerOf(seat)].braced = false;
         events.push({ type: 'boost', seat, material });
       }
     }
 
     const wasGrounded = player.grounded;
     const support = movePlayer(player, level, dt);
-    if (support && !wasGrounded) events.push({ type: 'land', seat, material: support.material });
+    if (support && !wasGrounded) {
+      if (state.solo) state.boostAvailable = true;
+      events.push({ type: 'land', seat, material: support.material });
+    }
 
     if (player.y > level.height + 64) {
-      state.players[seat] = newPlayer(level, seat, state.checkpointActive);
-      events.push({ type: 'respawn', seat });
+      respawnPlayer(state, level, seat, events);
       continue;
     }
 
@@ -354,10 +371,13 @@ function advance(state: GameState, level: Level, inputs: [Input, Input], dt: num
     }
   }
 
-  if (state.checkpointReached[0] && state.checkpointReached[1]) state.checkpointActive = true;
+  if (seats.every((seat) => state.checkpointReached[seat])) state.checkpointActive = true;
 
-  state.goalCount = state.players.filter((player) => player.grounded && inZone(player, level.exit)).length;
-  state.goalTime = state.goalCount === 2 ? state.goalTime + dt : 0;
+  state.goalCount = seats.filter((seat) => {
+    const player = state.players[seat];
+    return player.grounded && inZone(player, level.exit);
+  }).length;
+  state.goalTime = state.goalCount === seats.length ? state.goalTime + dt : 0;
   if (state.goalTime + EPSILON >= 0.3) {
     state.cleared = true;
     events.push({ type: 'clear' });

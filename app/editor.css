@@ -29,6 +29,7 @@
 .editor-dock .button-row { gap: 0.35rem; }
 .editor-dock .button-row .ui-button { min-height: 44px; padding-inline: 0.55rem; font-size: 1.05rem; }
 .editor-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(7rem, 0.6fr); gap: 0.6rem; }
+.editor-fields[data-solo] { grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.5fr); }
 .editor-fields select { padding-right: 1.5rem; }
 .editor-actions { justify-content: flex-end; }
 .editor-room-error { margin: 0.4rem var(--space-page); }
@@ -57,5 +58,6 @@
   .editor-header .button-row { width: 100%; }
   .editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .editor-fields .form-field:first-child { grid-column: 1 / -1; }
+  .editor-fields[data-solo] .form-field:first-child { grid-column: auto; }
   .editor-actions { justify-content: flex-start; }
 }

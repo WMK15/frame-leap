@@ -15,7 +15,7 @@ const barlow = localFont({
 
 export const metadata: Metadata = {
   title: 'Frame Leap',
-  description: 'Make a platformer from a photo and reach the exit together.',
+  description: 'Turn a photo into a platformer and make it to the door.',
 };
 
 export const viewport: Viewport = {

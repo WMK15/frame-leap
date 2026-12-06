@@ -13,7 +13,9 @@ import { useRoom } from '../lib/use-room';
 import './editor.css';
 
 type Screen = 'title' | 'join' | 'editor' | 'gallery';
+type LocalRun = { courses: Level[]; index: number; attempt: number; cleared: boolean; kind: 'starter' | 'custom' | 'practice' };
 const NAME_KEY = 'frame-leap-player-name';
+const ONLINE_ROOMS = process.env.NEXT_PUBLIC_FRAME_LEAP_MODE !== 'solo';
 
 function Scene({ src, className = 'room-scene' }: { src: string; className?: string }) {
   return <div className={className} aria-hidden="true">
@@ -36,9 +38,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [sound, setSound] = useState(true);
   const [draft, setDraft] = useState<Level>(SAMPLE_LEVELS[0]);
-  const [practice, setPractice] = useState<Level | null>(null);
-  const [practiceDone, setPracticeDone] = useState(false);
-  const [practiceRun, setPracticeRun] = useState(0);
+  const [localRun, setLocalRun] = useState<LocalRun | null>(null);
   const [cards, setCards] = useState<CourseCard[]>([]);
   const [chosenCourse, setChosenCourse] = useState('');
   const [publishOpen, setPublishOpen] = useState(false);
@@ -46,7 +46,7 @@ export default function Home() {
   const localFrame = useRef<GameState | null>(null);
   const enabled = useRef(sound);
   enabled.current = sound;
-  const room = useRoom(handleSound);
+  const room = useRoom(handleSound, ONLINE_ROOMS);
 
   function handleSound(events: GameEvent[]) {
     if (enabled.current) playGameEvents(events);
@@ -54,6 +54,7 @@ export default function Home() {
 
   useEffect(() => {
     try { setName(window.localStorage.getItem(NAME_KEY)?.slice(0, 24) ?? ''); } catch { /* Storage is optional. */ }
+    if (!ONLINE_ROOMS) return;
     const params = new URLSearchParams(window.location.search);
     const invite = params.get('room');
     if (invite) { setCode(invite.replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase()); setScreen('join'); }
@@ -135,11 +136,10 @@ export default function Home() {
     setSound(!sound);
   }
 
-  function test(level = draft) {
+  function playLocal(kind: LocalRun['kind']) {
     if (sound) unlockAudio();
-    setPracticeDone(false);
-    setPracticeRun((run) => run + 1);
-    setPractice(level);
+    const courses = kind === 'starter' ? SAMPLE_LEVELS : [draft];
+    setLocalRun({ kind, courses, index: 0, attempt: 0, cleared: false });
   }
 
   const notice = error || room.notice;
@@ -147,13 +147,27 @@ export default function Home() {
   const nameField = (id: string) => <div className="form-field"><Label htmlFor={id}>Your name</Label><Input id={id} value={name} maxLength={24} autoComplete="nickname" placeholder="Your name" onChange={(event) => saveName(event.target.value)} /></div>;
   const shell = (content: ReactNode) => <div className="frame-app"><div className="frame-shell">{content}</div></div>;
 
-  if (practice) {
-    if (practiceDone) return shell(<Panel image={practice.image}>
-      <h1 className="room-title">Both made it</h1>
-      <div className="button-row"><Button variant="cream" onClick={() => setPractice(null)}>Back to editor</Button><Button variant="amber" onClick={() => test(practice)}>Test again</Button></div>
+  if (localRun) {
+    const { courses, index, attempt, cleared, kind } = localRun;
+    const level = courses[index];
+    const starter = kind === 'starter';
+    const showNext = index + 1 < courses.length;
+    const setComplete = starter && !showNext;
+    const leaveLabel = starter ? 'Back to title' : 'Back to editor';
+    const leaveLocal = () => setLocalRun(null);
+    const playAt = (next: number) => setLocalRun({ ...localRun, index: next, cleared: false, attempt: attempt + 1 });
+
+    if (cleared) return shell(<Panel image={level.image}>
+      <h1 className="room-title">{setComplete ? 'Set complete' : kind === 'practice' ? 'Both made it' : 'Course clear'}</h1>
+      <p className="result-course">{level.title}{starter ? ` · ${index + 1}/${courses.length}` : ''}</p>
+      <div className="button-row">
+        <Button variant="cream" onClick={leaveLocal}>{leaveLabel}</Button>
+        <Button variant="amber" onClick={() => playAt(showNext ? index + 1 : 0)}>{showNext ? 'Next course' : setComplete ? 'Replay set' : 'Replay course'}</Button>
+      </div>
     </Panel>);
-    return <GameRun key={practiceRun} level={practice} state={localFrame} seat={0} practice names={[name.trim() || 'Player 1', 'Player 2']}
-      connected sound={sound} onSound={toggleSound} onInput={() => undefined} onEvents={handleSound} onFinish={() => setPracticeDone(true)} onLeave={() => setPractice(null)} />;
+    return <GameRun key={attempt} level={level} state={localFrame} seat={0} practice solo={kind !== 'practice'} leaveLabel={leaveLabel}
+      names={[name.trim() || 'Player 1', 'Player 2']} connected sound={sound} onSound={toggleSound} onInput={() => undefined}
+      onEvents={handleSound} onFinish={() => setLocalRun({ ...localRun, cleared: true })} onLeave={leaveLocal} />;
   }
 
   if (room.room) {
@@ -223,7 +237,8 @@ export default function Home() {
 
   if (screen === 'editor') return shell(<>
     <PhotoEditor level={draft} onLevel={setDraft} name={name} onName={saveName} busy={busy} onBack={() => go('title')}
-      onPreview={() => test()} onOpen={() => void create('custom')} onSample={() => void create('starter')} />
+      onSolo={() => playLocal('custom')} onPreview={ONLINE_ROOMS ? () => playLocal('practice') : undefined}
+      onOpen={ONLINE_ROOMS ? () => void create('custom') : undefined} onSample={ONLINE_ROOMS ? () => void create('starter') : undefined} />
     {notice && <p className="editor-room-error error-message" role="alert">{notice}</p>}
   </>);
 
@@ -257,7 +272,11 @@ export default function Home() {
   return shell(<main className="title-screen">
     <section className="title-panel">
       <h1 className="wordmark" aria-label="Frame Leap"><span>Frame</span><span>Leap</span></h1>
-      <div className="title-actions"><Button variant="amber" onClick={() => go('join')}>Join game</Button><Button variant="cream" onClick={() => go('editor')}>Make a course</Button></div>
+      <div className="title-actions">
+        <Button variant="amber" onClick={() => playLocal('starter')}>Play solo</Button>
+        {ONLINE_ROOMS && <Button variant="cream" onClick={() => go('join')}>Join game</Button>}
+        <Button variant="cream" onClick={() => go('editor')}>Make a course</Button>
+      </div>
       {feedback}
     </section>
     <Scene src="/cafe.jpg" />

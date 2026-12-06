@@ -9,17 +9,20 @@ type Action = 'left' | 'right' | 'jump' | 'help' | 'checkpoint';
 type Held = { seat: Seat; action: 'left' | 'right' };
 const neutral = (): Input => ({ ...EMPTY_INPUT });
 
-export function GameRun({ level, state, seat, practice, names, connected, sound, onSound, onInput, onEvents, onFinish, onLeave }: {
+export function GameRun({ level, state, seat, practice, solo = false, names, connected, sound, onSound, onInput, onEvents, onFinish, onLeave, leaveLabel }: {
   level: Level; state: RefObject<GameState | null>; seat: Seat; practice: boolean; names: [string, string];
+  solo?: boolean; leaveLabel?: string;
   connected: boolean; sound: boolean; onSound: () => void; onInput: (input: Input) => void;
   onEvents: (events: GameEvent[]) => void; onFinish: () => void; onLeave: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   const [localSeat, setLocalSeat] = useState<Seat>(0);
   const [hint, setHint] = useState('Help');
+  const [boostReady, setBoostReady] = useState(true);
   const [goal, setGoal] = useState(0);
   const [heldButtons, setHeldButtons] = useState({ left: false, right: false });
-  const activeSeat = practice ? localSeat : seat;
+  const twoPlayerPractice = practice && !solo;
+  const activeSeat = solo ? 0 : practice ? localSeat : seat;
   const active = useRef(activeSeat);
   const paused = useRef(false);
   const held = useRef(new Map<string, Held>());
@@ -82,7 +85,7 @@ export function GameRun({ level, state, seat, practice, names, connected, sound,
 
   useEffect(() => {
     gameArea.current?.focus({ preventScroll: true });
-    if (practice) state.current = createGame(level);
+    if (practice) state.current = createGame(level, { solo });
     function handleKeyDown(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || paused.current) return;
       const key = event.key.toLowerCase();
@@ -95,8 +98,10 @@ export function GameRun({ level, state, seat, practice, names, connected, sound,
       const action = actions[key];
       if (!action) return;
       event.preventDefault();
-      const addressing: Seat = practice && key.startsWith('arrow') ? 1 : practice && ['a', 'd', 'w', 'e'].includes(key) ? 0 : active.current;
-      press(practice && key === 'shift' ? 1 : addressing, action, `key:${key}`);
+      let player = active.current;
+      if (twoPlayerPractice && (key.startsWith('arrow') || key === 'shift')) player = 1;
+      if (twoPlayerPractice && ['a', 'd', 'w', 'e'].includes(key)) player = 0;
+      press(player, action, `key:${key}`);
     }
     function handleKeyUp(event: KeyboardEvent) { release(`key:${event.key.toLowerCase()}`); }
     function visibility() { if (document.hidden) releaseAll(); }
@@ -108,7 +113,7 @@ export function GameRun({ level, state, seat, practice, names, connected, sound,
 
     const heartbeat = window.setInterval(() => {
       if (!practice && !paused.current && held.current.size) dispatch(active.current);
-      if (!state.current) return;
+      if (solo || !state.current) return;
       setHint(helpLabel(state.current, level, active.current));
       setGoal(state.current.goalCount);
     }, 120);
@@ -122,8 +127,10 @@ export function GameRun({ level, state, seat, practice, names, connected, sound,
       last = now;
       if (paused.current || document.hidden) elapsed = 0;
       while (state.current && elapsed >= step) {
+        const hadBoost = state.current.boostAvailable;
         const events = stepGame(state.current, level, local.current);
         local.current = local.current.map((value) => ({ ...EMPTY_INPUT, left: value.left, right: value.right })) as [Input, Input];
+        if (solo && hadBoost !== state.current.boostAvailable) setBoostReady(state.current.boostAvailable);
         if (events.length) fireSound.current(events);
         if (state.current.cleared) { finish.current(); return; }
         elapsed -= step;
@@ -142,7 +149,7 @@ export function GameRun({ level, state, seat, practice, names, connected, sound,
       held.current.clear();
       if (!practice) send.current(neutral());
     };
-  }, [level, practice, state]);
+  }, [level, practice, solo, state, twoPlayerPractice]);
 
   useEffect(() => { if (!connected) releaseAll(); }, [connected]);
 
@@ -169,8 +176,8 @@ export function GameRun({ level, state, seat, practice, names, connected, sound,
 
   return (
     <main className="game-screen" tabIndex={-1} ref={gameArea} aria-label={level.title}>
-      <div className="game-viewport"><Playfield level={level} state={state} seat={activeSeat} names={names} /></div>
-      <div className="game-status" aria-live="polite">{!connected ? 'Reconnecting…' : practice ? `Testing as ${names[activeSeat]}` : goal ? `Door ${goal}/2` : ''}</div>
+      <div className="game-viewport"><Playfield level={level} state={state} seat={activeSeat} names={names} solo={solo} /></div>
+      {!solo && <div className="game-status" aria-live="polite">{!connected ? 'Reconnecting…' : practice ? `Testing as ${names[activeSeat]}` : goal ? `Door ${goal}/2` : ''}</div>}
       <Button className="game-menu-button" variant="ink" onClick={() => toggleMenu(true)}>Menu</Button>
       <div className="game-controls" aria-label="Game controls">
         <div className="direction-controls">
@@ -178,17 +185,17 @@ export function GameRun({ level, state, seat, practice, names, connected, sound,
           <Button className="touch-control" variant="ink" aria-label="Move right" aria-pressed={heldButtons.right} {...control('right')}><i className="move-chevron move-chevron--right" aria-hidden="true" /></Button>
         </div>
         <div className="jump-controls">
-          <Button className="touch-control game-help" variant="mint" {...control('help')}>{hint}</Button>
+          <Button className="touch-control game-help" variant={solo && !boostReady ? 'cream' : 'mint'} aria-disabled={solo && !boostReady || undefined} {...control('help')}>{solo ? 'Boost' : hint}</Button>
           <Button className="touch-control game-jump" variant="amber" {...control('jump')}>Jump</Button>
         </div>
       </div>
       <Dialog open={menu} onOpenChange={toggleMenu} title="Game menu">
         <div className="game-menu-actions">
           <Button variant="amber" onClick={() => toggleMenu(false)}>Resume</Button>
-          {practice && <Button variant="cream" onClick={() => { setLocalSeat(activeSeat === 0 ? 1 : 0); toggleMenu(false); }}>Switch player</Button>}
+          {twoPlayerPractice && <Button variant="cream" onClick={() => { setLocalSeat(activeSeat === 0 ? 1 : 0); toggleMenu(false); }}>Switch player</Button>}
           <Button variant="cream" onClick={() => { dispatch(activeSeat, 'checkpoint'); toggleMenu(false); }}>Return to checkpoint</Button>
           <Button variant="cream" aria-pressed={sound} onClick={onSound}>{sound ? 'Sound on' : 'Sound off'}</Button>
-          <Button variant="cream" onClick={onLeave}>{practice ? 'Back to editor' : 'Leave game'}</Button>
+          <Button variant="cream" onClick={onLeave}>{leaveLabel ?? (practice ? 'Back to editor' : 'Leave game')}</Button>
         </div>
       </Dialog>
     </main>

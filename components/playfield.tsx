@@ -8,6 +8,7 @@ type PlayfieldProps = {
   state: RefObject<GameState | null>;
   seat: Seat;
   names: [string, string];
+  solo?: boolean;
 };
 
 const INK = '#21231D';
@@ -65,7 +66,7 @@ function drawPlatform(context: CanvasRenderingContext2D, platform: Platform) {
   context.fillRect(x, y + 1, width, 5);
 }
 
-function drawDoor(context: CanvasRenderingContext2D, zone: Zone, font: string, count: number, cleared: boolean) {
+function drawDoor(context: CanvasRenderingContext2D, zone: Zone, font: string, label: string, cleared: boolean) {
   const x = zone.x + zone.width / 2;
   const width = Math.min(zone.width, 58);
   const height = Math.min(zone.height, 67);
@@ -80,7 +81,6 @@ function drawDoor(context: CanvasRenderingContext2D, zone: Zone, font: string, c
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.font = `700 17px ${font}`;
-  const label = `EXIT ${count}/2`;
   const labelWidth = context.measureText(label).width + 14;
   context.fillRect(x - labelWidth / 2, y - 25, labelWidth, 21);
   context.fillStyle = IVORY;
@@ -181,7 +181,7 @@ function drawPartnerMarker(
   context.restore();
 }
 
-export function Playfield({ level, state, seat, names }: PlayfieldProps) {
+export function Playfield({ level, state, seat, names, solo = false }: PlayfieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [firstName, secondName] = names;
 
@@ -260,15 +260,18 @@ export function Playfield({ level, state, seat, names }: PlayfieldProps) {
         if (platform.x < cameraX + width && platform.x + platform.width > cameraX) drawPlatform(context, platform);
       }
       if (level.checkpoint) drawCheckpoint(context, level.checkpoint, current?.checkpointActive ?? false);
-      drawDoor(context, level.exit, font, current?.goalCount ?? 0, current?.cleared ?? false);
-      if (current) {
+      const exitLabel = solo ? 'EXIT' : `EXIT ${current?.goalCount ?? 0}/2`;
+      drawDoor(context, level.exit, font, exitLabel, current?.cleared ?? false);
+      if (current && !solo) {
         const other = current.players[partner];
         const spread = Math.abs(other.x - current.players[seat].x) > 48 || Math.abs(other.y - current.players[seat].y) > 42;
         drawReceipt(context, other, partner, playerNames[partner], font, spread);
-        drawReceipt(context, current.players[seat], seat, playerNames[seat], font, true);
+      }
+      if (current) {
+        drawReceipt(context, current.players[seat], seat, playerNames[seat], font, !solo);
       }
       context.restore();
-      if (current) {
+      if (current && !solo) {
         const other = current.players[partner];
         drawPartnerMarker(context, other.x - cameraX, other.y - 17 - cameraY, width, height, partner, playerNames[partner], font);
       }
@@ -286,7 +289,7 @@ export function Playfield({ level, state, seat, names }: PlayfieldProps) {
       window.removeEventListener('resize', resize);
       image.onload = null;
     };
-  }, [level, seat, state, firstName, secondName]);
+  }, [level, seat, state, firstName, secondName, solo]);
 
   return <canvas ref={canvasRef} className="playfield-canvas" role="img" aria-label={`${level.title} platform course`} />;
 }

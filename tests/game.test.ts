@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGame, EMPTY_INPUT, stepGame, type Level } from '../lib/game';
+import { createGame, EMPTY_INPUT, stepGame, type Input, type Level, type Player } from '../lib/game';
+import { SAMPLE_LEVELS } from '../lib/levels';
 
 const stage: Level = {
   id: 'test-stage', title: 'Test stage', image: '/cafe.jpg', width: 960, height: 540,
@@ -40,3 +41,81 @@ test('both grounded players have to stay at the door before a single clear', () 
   assert.equal(state.cleared, true);
   assert.deepEqual(stepGame(state, stage, [EMPTY_INPUT, EMPTY_INPUT]), []);
 });
+
+test('solo banks and clears with just the visible player', () => {
+  const state = createGame(stage, { solo: true });
+  state.players[1].x = 750;
+  state.players[0].x = 300;
+  stepGame(state, stage, [EMPTY_INPUT, EMPTY_INPUT]);
+  assert.equal(state.checkpointActive, true);
+  assert.deepEqual(state.checkpointReached, [true, false]);
+  assert.equal(state.goalCount, 0);
+
+  state.players[0].x = 500;
+  assert.deepEqual(stepGame(state, stage, [{ ...EMPTY_INPUT, checkpoint: true }, EMPTY_INPUT]), [{ type: 'respawn', seat: 0 }]);
+  assert.equal(state.players[0].x, 335);
+
+  state.players[0].x = 730;
+  for (let i = 0; i < 17; i++) stepGame(state, stage, [EMPTY_INPUT, EMPTY_INPUT]);
+  assert.equal(state.goalCount, 1);
+  assert.equal(state.cleared, false);
+  assert.deepEqual(stepGame(state, stage, [EMPTY_INPUT, EMPTY_INPUT]), [{ type: 'clear' }]);
+});
+
+test('solo boost works in the air and recharges only after landing', () => {
+  const state = createGame(stage, { solo: true });
+  const boost = { ...EMPTY_INPUT, help: true };
+  stepGame(state, stage, [{ ...EMPTY_INPUT, jump: true }, EMPTY_INPUT]);
+  assert.equal(state.players[0].grounded, false);
+  assert.deepEqual(stepGame(state, stage, [boost, EMPTY_INPUT]).map(({ type }) => type), ['boost']);
+  assert.equal(state.boostAvailable, false);
+  assert.deepEqual(stepGame(state, stage, [boost, EMPTY_INPUT]), []);
+  for (let i = 0; i < 80; i++) stepGame(state, stage, [EMPTY_INPUT, EMPTY_INPUT]);
+  assert.equal(state.players[0].grounded, true);
+  assert.equal(state.boostAvailable, true);
+});
+
+test('a solo fall returns to the active checkpoint and restores boost', () => {
+  const ledge = { ...stage, platforms: [{ ...stage.platforms[0], width: 520 }] };
+  const state = createGame(ledge, { solo: true });
+  state.players[0].x = 335;
+  stepGame(state, ledge, [EMPTY_INPUT, EMPTY_INPUT]);
+  state.players[0].x = 500;
+  stepGame(state, ledge, [{ ...EMPTY_INPUT, right: true, help: true }, EMPTY_INPUT]);
+  assert.equal(state.boostAvailable, false);
+
+  let fell = false;
+  for (let i = 0; i < 120 && !fell; i++) {
+    const events = stepGame(state, ledge, [{ ...EMPTY_INPUT, right: true }, EMPTY_INPUT]);
+    fell = events.some(({ type }) => type === 'respawn');
+  }
+  assert.equal(fell, true);
+  assert.equal(state.players[0].x, 335);
+  assert.equal(state.boostAvailable, true);
+});
+
+for (const [index, level] of SAMPLE_LEVELS.entries()) {
+  test(`one player can finish ${level.title} with movement, jump and boost`, () => {
+    const state = createGame(level, { solo: true });
+    const follow = (rightTo: number, arrive: (player: Player) => boolean, action?: 'help' | 'jump') => {
+      for (let tick = 0; tick < 150 && !arrive(state.players[0]); tick++) {
+        const input: Input = { ...EMPTY_INPUT, right: state.players[0].x < rightTo };
+        if (action && tick === 0) input[action] = true;
+        stepGame(state, level, [input, EMPTY_INPUT]);
+      }
+      assert.ok(arrive(state.players[0]));
+    };
+    const books = level.platforms.find(({ id }) => id === 'books')!;
+    const mug = level.platforms.find(({ id }) => id === 'mug')!;
+    const finish = level.exit.x + level.exit.width / 2;
+
+    if (index !== 1) follow(books.x + books.width - 90, ({ groundId }) => groundId === 'books', 'help');
+    follow(books.x + books.width - 14, ({ x }) => x >= books.x + books.width - 19);
+    follow(mug.x + 76, ({ groundId }) => groundId === 'mug', 'help');
+    if (index !== 0) {
+      follow(mug.x + mug.width - 20, ({ x }) => x >= mug.x + mug.width - 26);
+      follow(finish, ({ groundId }) => groundId === 'box', 'jump');
+    }
+    follow(finish, () => state.cleared);
+  });
+}

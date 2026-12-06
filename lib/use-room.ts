@@ -39,7 +39,7 @@ function request(socket: GameSocket | null, command: Command): Promise<CommandRe
   });
 }
 
-export function useRoom(onEvents: (events: GameEvent[]) => void) {
+export function useRoom(onEvents: (events: GameEvent[]) => void, enabled = true) {
   const socket = useRef<GameSocket | null>(null);
   const snapshotRef = useRef<RoomSnapshot | null>(null);
   const game = useRef<GameState | null>(null);
@@ -73,6 +73,7 @@ export function useRoom(onEvents: (events: GameEvent[]) => void) {
   }
 
   useEffect(() => {
+    if (!enabled) return;
     const client: GameSocket = io({ autoConnect: false });
     socket.current = client;
     client.on('connect', () => {
@@ -102,7 +103,7 @@ export function useRoom(onEvents: (events: GameEvent[]) => void) {
       client.disconnect();
       socket.current = null;
     };
-  }, []);
+  }, [enabled]);
 
   const asset = room?.level.image;
   const runId = room?.runId;

@@ -16,9 +16,9 @@ const tools: { id: Tool; name: string }[] = [
   { id: 'erase', name: 'Erase' },
 ];
 
-export function PhotoEditor({ level, onLevel, name, onName, busy, onPreview, onOpen, onBack, onSample }: {
+export function PhotoEditor({ level, onLevel, name, onName, busy, onSolo, onPreview, onOpen, onBack, onSample }: {
   level: Level; onLevel: (level: Level) => void; name: string; onName: (name: string) => void;
-  busy: boolean; onPreview: () => void; onOpen: () => void; onBack: () => void; onSample: () => void;
+  busy: boolean; onSolo: () => void; onPreview?: () => void; onOpen?: () => void; onBack: () => void; onSample?: () => void;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
@@ -188,17 +188,18 @@ export function PhotoEditor({ level, onLevel, name, onName, busy, onPreview, onO
             setNotice('');
           }}>Undo</Button>
         </div>
-        <div className="editor-fields">
+        <div className="editor-fields" data-solo={!onOpen || undefined}>
           <div className="form-field"><Label htmlFor="editor-title-input">Course title</Label><Input id="editor-title-input" value={level.title} maxLength={80} onChange={(event) => onLevel({ ...level, title: event.target.value })} /></div>
-          <div className="form-field"><Label htmlFor="editor-player">Your name</Label><Input id="editor-player" value={name} maxLength={24} autoComplete="nickname" placeholder="Host" onChange={(event) => onName(event.target.value)} /></div>
+          {onOpen && <div className="form-field"><Label htmlFor="editor-player">Your name</Label><Input id="editor-player" value={name} maxLength={24} autoComplete="nickname" placeholder="Host" onChange={(event) => onName(event.target.value)} /></div>}
           <div className="form-field"><Label htmlFor="editor-material">Material</Label><select id="editor-material" className="ui-input" value={material} onChange={(event) => setMaterial(event.target.value as Material)}><option value="wood">Wood</option><option value="paper">Paper</option><option value="ceramic">Ceramic</option></select></div>
         </div>
         {notice && <p className="error-message" role="status">{notice}</p>}
         <div className="button-row editor-actions">
           <Button variant="cream" onClick={() => { change(SAMPLE_LEVELS[0]); setNotice(''); }}>Use sample photo</Button>
-          <Button variant="cream" disabled={reading || busy} onClick={() => run(onPreview)}>Test course</Button>
-          <Button variant="cream" disabled={busy} onClick={onSample}>Play starter set</Button>
-          <Button variant="amber" disabled={reading || busy} onClick={() => run(onOpen)}>{busy ? 'Opening room…' : 'Open room'}</Button>
+          {onPreview && <Button variant="cream" disabled={reading || busy} onClick={() => run(onPreview)}>Test co-op</Button>}
+          {onSample && <Button variant="cream" disabled={busy} onClick={onSample}>Play starter set</Button>}
+          <Button variant={onOpen ? 'cream' : 'amber'} disabled={reading || busy} onClick={() => run(onSolo)}>Play solo</Button>
+          {onOpen && <Button variant="amber" disabled={reading || busy} onClick={() => run(onOpen)}>{busy ? 'Opening room…' : 'Open room'}</Button>}
         </div>
       </div>
     </main>
