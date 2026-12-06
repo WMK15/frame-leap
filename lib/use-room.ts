@@ -49,6 +49,7 @@ export function useRoom(onEvents: (events: GameEvent[]) => void, enabled = true)
   const [online, setOnline] = useState(false);
   const [notice, setNotice] = useState('');
   const [reloadImage, setReloadImage] = useState(0);
+  const [loadFailure, setLoadFailure] = useState<{ runId: string; message: string } | null>(null);
   sound.current = onEvents;
 
   function applyRoom(next: RoomSnapshot) {
@@ -107,16 +108,26 @@ export function useRoom(onEvents: (events: GameEvent[]) => void, enabled = true)
 
   const asset = room?.level.image;
   const runId = room?.runId;
+  const waitingForLevel = room?.phase === 'lobby' || room?.phase === 'loading';
   useEffect(() => {
-    if (!runId || !asset || !online) return;
+    if (!runId || !asset || !online || !waitingForLevel) return;
     let current = true;
-    void loadImage(asset).then(() => {
-      if (current) void request(socket.current, { type: 'loaded', runId });
-    }).catch(() => {
-      if (current) setNotice('The level photo could not load. Try loading it again.');
+    const stillWaiting = () => current && snapshotRef.current?.runId === runId
+      && (snapshotRef.current.phase === 'lobby' || snapshotRef.current.phase === 'loading');
+    void loadImage(asset).then(async () => {
+      if (!stillWaiting()) return;
+      const response = await request(socket.current, { type: 'loaded', runId });
+      if (stillWaiting()) setLoadFailure(response.ok ? null : { runId, message: response.error });
+    }, () => {
+      if (stillWaiting()) setLoadFailure({ runId, message: 'The level photo could not load.' });
     });
     return () => { current = false; };
-  }, [asset, runId, online, reloadImage]);
+  }, [asset, runId, online, reloadImage, waitingForLevel]);
+
+  function retryImage() {
+    setLoadFailure(null);
+    setReloadImage((count) => count + 1);
+  }
 
   async function command(value: Command) {
     const response = await request(socket.current, value);
@@ -132,5 +143,6 @@ export function useRoom(onEvents: (events: GameEvent[]) => void, enabled = true)
     if (id && socket.current?.connected) socket.current.emit('input', { ...value, runId: id });
   }
 
-  return { room, seat, online, notice, game, command, input, dismissNotice: () => setNotice(''), retryImage: () => setReloadImage((count) => count + 1), dropRoom };
+  const loadError = loadFailure && loadFailure.runId === runId ? loadFailure.message : '';
+  return { room, seat, online, notice, loadError, game, command, input, dismissNotice: () => setNotice(''), retryImage, dropRoom };
 }

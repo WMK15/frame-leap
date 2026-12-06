@@ -5,6 +5,9 @@ import type { ClientToServerEvents, ServerToClientEvents } from './lib/protocol'
 import { createRooms } from './lib/rooms';
 
 const dev = process.env.NODE_ENV !== 'production' && !process.argv.includes('--production');
+if (dev && process.argv.includes('--online')) {
+  process.env.NEXT_PUBLIC_FRAME_LEAP_MODE = 'online';
+}
 if (!process.env.NODE_ENV) {
   Object.assign(process.env, { NODE_ENV: dev ? 'development' : 'production' });
 }

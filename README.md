@@ -2,7 +2,7 @@
 
 Frame Leap turns a photo into a platformer you can play alone or with a friend. Take a photo, capture a panorama from the rear camera, or import an existing image; let the automatic ledge detector suggest furniture to stand on, adjust the geometry, place the start and door, then play the level. In solo play, boost to reach higher ledges. In co-op, brace to boost your partner, pull them up and reach the door together.
 
-The published jam build needs no account and no second device. The three café starter levels and the Manus-authored **High Shelf** fourth level all run locally in the browser. Photo levels use a same-origin server endpoint for automatic ledge detection; the rest of the game still runs in the browser. The optional local Node/Socket.IO co-op host remains in the source for room-code play.
+The submitted jam build runs solo. The three café starter levels and the Manus-authored **High Shelf** fourth level all run locally in the browser. Photo levels use a same-origin server endpoint for automatic ledge detection. Multiplayer builds add two-player rooms on the same site using the included Node and Socket.IO server.
 
 ## Run it
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). **Play solo** starts the four-level set; **Make a level** opens the photo editor. The optional **Join game** action appears only when real online rooms are enabled.
+Open [localhost:3000](http://localhost:3000). **Play solo** starts the four-level set and **Make a level** opens the photo editor. To run locally with rooms enabled, use `npm run dev:online` instead of `npm run dev`.
 
 The published site runs the Next.js server and the `/api/detect` route. For a production run, build once and start the custom Node server:
 
@@ -22,7 +22,9 @@ npm run build
 npm start
 ```
 
-The included `Dockerfile` uses the same `npm run build` and `node --import tsx server.ts --production` entry point and exposes `/api/health` for container readiness. The default solo build hides the Join game and online room controls rather than showing a button that cannot work without the optional Socket.IO server. Set `NEXT_PUBLIC_FRAME_LEAP_MODE=online` at build time to show room controls; that optional mode is intended for the custom Node server, not the published solo game.
+The included `Dockerfile` enables rooms at build time, runs the custom Node server, and exposes `/api/health` for container readiness. Pass `--build-arg NEXT_PUBLIC_FRAME_LEAP_MODE=solo` for a solo container. For a multiplayer build outside Docker, set `NEXT_PUBLIC_FRAME_LEAP_MODE=online` before `npm run build` and serve it with `npm start`. Keep `/socket.io/`, `/api/room-photo/`, and the app on the same origin and instance. Live rooms and their private photo assets are held in that server process.
+
+Choose **Host game** to open a room with the starter levels, or choose **Open room** in the photo editor to share a custom level. Your partner enters a name and the code through **Join game**, or opens the invite link. Both players mark **Ready**, then the host starts the run. Both reach the same door to clear a level.
 
 Automatic detection calls `POST /api/detect` with one JPEG data URL. The server uses the Manus-managed OpenAI-compatible endpoint and the `gpt-5-mini` vision model with a strict JSON schema. `MANUS_API_URL` and `MANUS_API_KEY` (or the `BUILT_IN_FORGE_*` fallbacks) are read only on the server. If they are absent, the endpoint returns a short unavailable response and the editor keeps its local contrast-based ledges. No API key is sent to the browser.
 

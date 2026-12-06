@@ -31,6 +31,7 @@ function Panel({ image, children }: { image?: string; children: ReactNode }) {
 
 export default function Home() {
   const [screen, setScreen] = useState<Screen>('title');
+  const [galleryBack, setGalleryBack] = useState<'title' | 'join'>('title');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -83,6 +84,12 @@ export default function Home() {
     setError('');
     setStatus('');
     room.dismissNotice();
+  }
+
+  function openGallery(from: 'title' | 'join') {
+    setGalleryBack(from);
+    setChosenCourse('');
+    go('gallery');
   }
 
   async function act(command: Command): Promise<CommandResult> {
@@ -220,7 +227,9 @@ export default function Home() {
         </li>)}
       </ul>
       <div className="button-row"><Button variant="cream" onClick={() => void copy(`${window.location.origin}/?room=${current.code}`, 'Invite link copied.')}>Copy invite</Button><Button variant="cream" onClick={() => void copy(current.code, 'Room code copied.')}>Copy code</Button></div>
-      {current.phase === 'loading' ? <><p role="status">Loading the level on both phones…</p>{notice && <Button variant="cream" onClick={room.retryImage}>Reload photo</Button>}</> : <>
+      {current.phase === 'loading' ? <>
+        <p role="status">{!room.online || current.seats.some((player) => !player?.connected) ? 'Waiting for players to reconnect…' : 'Loading the level on both devices…'}</p>
+      </> : <>
         <form className="name-edit" onSubmit={(event) => { event.preventDefault(); if (name.trim()) void act({ type: 'name', name }); }}>
           {nameField('lobby-name')}
           <Button variant="cream" type="submit" disabled={!name.trim() || name.trim() === me?.name}>Save name</Button>
@@ -228,9 +237,13 @@ export default function Home() {
         <div className="button-row">
           <Button variant={host ? 'cream' : 'amber'} onClick={() => { if (sound) unlockAudio(); void act({ type: 'ready', ready: !me?.ready }); }}>{me?.ready ? 'Unready' : 'Ready'}</Button>
           {host && <Button variant="amber" disabled={!current.seats.every((player) => player?.connected && player.ready)} onClick={() => { if (sound) unlockAudio(); void act({ type: 'start' }); }}>Start run</Button>}
-          <Button variant="cream" onClick={() => void leave()}>Leave room</Button>
         </div>
       </>}
+      {room.loadError && <p className="error-message" role="alert">{room.loadError}</p>}
+      <div className="button-row">
+        {room.loadError && <Button variant="amber" disabled={!room.online} onClick={room.retryImage}>Retry loading</Button>}
+        <Button variant="cream" onClick={() => void leave()}>Leave room</Button>
+      </div>
       {feedback}
     </Panel>);
   }
@@ -243,8 +256,8 @@ export default function Home() {
   </>);
 
   if (screen === 'gallery') return shell(<main className="gallery-screen">
-    <Button variant="cream" onClick={() => go('join')}>Back</Button>
-    <h1>Levels</h1>
+    <Button variant="cream" onClick={() => go(galleryBack)}>Back</Button>
+    <h1>{galleryBack === 'title' ? 'Host game' : 'Levels'}</h1>
     <div className="gallery-name">{nameField('gallery-name')}</div>
     <div className="course-list">
       <article className="course-card"><Scene src="/cafe.jpg" className="course-photo" /><h2>Starter set</h2><Button variant="amber" disabled={busy} onClick={() => void create('starter')}>Open room</Button></article>
@@ -265,7 +278,7 @@ export default function Home() {
         value={code} minLength={4} maxLength={8} autoComplete="off" placeholder="Enter code" onChange={(event) => setCode(event.target.value.replace(/[^a-z0-9]/gi, '').toUpperCase())} required /></div>
       <div className="button-row join-actions"><Button variant="cream" onClick={() => go('title')}>Back</Button><Button variant="amber" type="submit" disabled={busy || code.length < 4}>{busy ? 'Joining…' : 'Join'}</Button></div>
     </form>
-    <Button variant="cream" onClick={() => go('gallery')}>Browse levels</Button>
+    <Button variant="cream" onClick={() => openGallery('join')}>Browse levels</Button>
     {feedback}
   </Panel>);
 
@@ -275,7 +288,10 @@ export default function Home() {
       <div className="title-actions">
         <Button variant="amber" onClick={() => playLocal('starter')}>Play solo</Button>
         <Button variant="cream" onClick={() => go('editor')}>Make a level</Button>
-        {ONLINE_ROOMS && <Button variant="outline" onClick={() => go('join')}>Join game</Button>}
+        {ONLINE_ROOMS && <div className="title-room-actions">
+          <Button variant="outline" onClick={() => openGallery('title')}>Host game</Button>
+          <Button variant="outline" onClick={() => go('join')}>Join game</Button>
+        </div>}
       </div>
       <p className="title-note"><strong>Four photo levels.</strong> Play solo starts with the three café stages and ends on the Manus-authored High Shelf level.</p>
       <p className="title-credit">High Shelf level by Manus · Sound by Mirelo AI · Generated café scenery · Barlow Condensed (OFL)</p>

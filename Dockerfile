@@ -7,7 +7,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY . .
-RUN npm run build
+ARG NEXT_PUBLIC_FRAME_LEAP_MODE=online
+RUN NEXT_PUBLIC_FRAME_LEAP_MODE="$NEXT_PUBLIC_FRAME_LEAP_MODE" npm run build
 
 ENV NODE_ENV=production
 ENV PORT=3000

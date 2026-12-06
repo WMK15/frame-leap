@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "next dev -p 3000",
-    "dev:online": "NEXT_PUBLIC_FRAME_LEAP_MODE=online tsx watch server.ts",
+    "dev:online": "tsx watch server.ts --online",
     "build": "next build",
     "start": "node --import tsx server.ts --production",
     "typecheck": "tsc --noEmit",
